@@ -1,38 +1,62 @@
 export type Gender = "male" | "female";
 
-export type ActivityLevel = 
-  | "sedentary"      // Desk job, little to no exercise
-  | "light"          // Light exercise 1-3 days/week
-  | "moderate"       // Moderate exercise 3-5 days/week
-  | "active"         // Hard exercise 6-7 days/week
-  | "very_active";   // Very hard exercise, physical job or 2x training
+export type ActivityLevel =
+  | "sedentary"
+  | "light"
+  | "moderate"
+  | "active"
+  | "very_active";
 
-export type FitnessGoal = 
-  | "fat_loss"       // Calorie deficit (~450 kcal)
-  | "muscle_gain"    // Lean surplus (~300 kcal)
-  | "maintenance"    // Equal in/out
-  | "endurance";     // Higher carb & stamina focus
+export type FitnessGoal =
+  | "fat_loss"
+  | "muscle_gain"
+  | "maintenance"
+  | "endurance";
+
+export type DietaryPreference =
+  | "non_veg"
+  | "vegetarian"
+  | "vegan"
+  | "keto";
+
+export interface UserAccount {
+  id: string;
+  phoneNumber: string;
+  username: string | null;
+  createdAt: string;
+}
 
 export interface UserProfile {
+  userId: string;
+  phoneNumber: string;
+  username: string | null;
   name: string;
-  age: number;
+  dateOfBirth: string; // YYYY-MM-DD
+  age: number;         // Dynamically computed from dateOfBirth
   gender: Gender;
   heightCm: number;
+  startingWeightKg: number;
   weightKg: number;
   targetWeightKg: number;
   activityLevel: ActivityLevel;
   fitnessGoal: FitnessGoal;
-  dietaryPreference?: "non_veg" | "vegetarian" | "vegan" | "keto";
-  medicalNotes?: string;
+  dietaryPreference: DietaryPreference;
+  neckCm?: number | null;
+  waistCm?: number | null;
+  hipCm?: number | null;
   updatedAt: string;
 }
 
 export interface BiometricStats {
   bmi: number;
   bmiCategory: "Underweight" | "Normal weight" | "Overweight" | "Obesity";
-  bmr: number;                 // Basal Metabolic Rate
-  tdee: number;                // Total Daily Energy Expenditure
-  targetCalories: number;      // Calorie goal based on fitnessGoal
+  bodyFatPct: number;
+  bodyFatMethod: "navy" | "deurenberg";
+  leanBodyMassKg: number;
+  fatMassKg: number;
+  bmr: number;
+  tdee: number;
+  targetCalories: number;
   macros: {
     proteinGrams: number;
     proteinKcal: number;
@@ -46,4 +70,51 @@ export interface BiometricStats {
     min: number;
     max: number;
   };
+}
+
+export interface ProgressEntry {
+  id: string;
+  userId: string;
+  recordedAt: string;
+  weightKg: number;
+  bmi: number;
+  bodyFatPct: number;
+  bmr: number;
+  tdee: number;
+  targetCalories: number;
+  neckCm?: number | null;
+  waistCm?: number | null;
+  hipCm?: number | null;
+  caloriesLogged?: number | null;
+  workoutDone: boolean;
+  notes?: string | null;
+}
+
+export interface ProgressSummary {
+  startWeightKg: number;
+  currentWeightKg: number;
+  targetWeightKg: number;
+  weightDeltaKg: number;
+  remainingToGoalKg: number;
+  goalCompletionPct: number;
+  bmiDelta: number;
+  bodyFatDelta: number;
+  totalCheckIns: number;
+  workoutsCompleted: number;
+  latestCheckInAt: string | null;
+}
+
+export interface ChatMessage {
+  id?: string;
+  role: "user" | "assistant";
+  content: string;
+  createdAt?: string;
+}
+
+export interface UserSessionPayload {
+  profile: UserProfile;
+  stats: BiometricStats;
+  progressLogs: ProgressEntry[];
+  progressSummary: ProgressSummary;
+  chatMessages: ChatMessage[];
 }

@@ -1,5 +1,22 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { NextResponse } from "next/server";
+import { getAuthenticatedUserId } from "../../../lib/auth";
+import {
+  buildProgressSummary,
+  calculateBiometrics,
+} from "../../../lib/calculations";
+import {
+  appendChatTurn,
+  clearUserChatMessages,
+  getUserChatMessages,
+  getUserProfile,
+  getUserProgressLogs,
+} from "../../../lib/repositories";
+import {
+  badRequestResponse,
+  handleApiError,
+  unauthorizedResponse,
+} from "../../../lib/apiResponse";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +30,9 @@ const CANDIDATE_MODELS = [
 
 export async function POST(req: Request) {
   try {
+    const userId = await getAuthenticatedUserId();
+    if (!userId) return unauthorizedResponse();
+
     const apiKey = process.env.GEMINI_API_KEY?.trim();
     if (!apiKey) {
       return NextResponse.json(
@@ -21,43 +41,59 @@ export async function POST(req: Request) {
       );
     }
 
-    const { messages, profile, stats } = await req.json();
-    const lastUserMessage = messages[messages.length - 1]?.content || "";
-
-    let biometricContext = "";
-    if (profile && stats) {
-      biometricContext = `
-USER PERSONAL PROFILE & BIOMETRIC METRICS:
-- Name: ${profile.name}
-- Age: ${profile.age} | Gender: ${profile.gender}
-- Height: ${profile.heightCm} cm | Current Weight: ${profile.weightKg} kg (Target: ${profile.targetWeightKg} kg)
-- Activity Level: ${profile.activityLevel}
-- Primary Goal: ${profile.fitnessGoal}
-- Dietary Preference: ${profile.dietaryPreference || "non_veg"}
-- Calculated BMI: ${stats.bmi} (${stats.bmiCategory})
-- Basal Metabolic Rate (BMR): ${stats.bmr} kcal
-- Maintenance TDEE: ${stats.tdee} kcal
-- Daily Calorie Target: ${stats.targetCalories} kcal
-- Daily Macro Split: Protein ${stats.macros.proteinGrams}g, Carbs ${stats.macros.carbsGrams}g, Fats ${stats.macros.fatsGrams}g
-- Daily Water Target: ${stats.waterLiters} Liters
-
-Always tailor workout routines, exercise intensity, meal suggestions, and recovery advice to this user's exact biometrics and targets. Reference their specific calorie and protein numbers when answering dietary and fitness inquiries.`;
+    const body = await req.json().catch(() => null);
+    const userMessage =
+      typeof body?.message === "string" ? body.message.trim() : "";
+    if (!userMessage) {
+      return badRequestResponse("Message cannot be empty.");
     }
 
+    // Load authoritative profile, progress, and recent chat strictly for this authenticated user
+    const [profile, progressLogs, recentHistory] = await Promise.all([
+      getUserProfile(userId),
+      getUserProgressLogs(userId),
+      getUserChatMessages(userId),
+    ]);
+
+    if (!profile) return unauthorizedResponse("User profile not found.");
+
+    const stats = calculateBiometrics(profile);
+    const summary = buildProgressSummary(profile, progressLogs);
+
+    const recentContext = recentHistory
+      .slice(-8)
+      .map((m) => `${m.role === "user" ? profile.name : "Gymbot"}: ${m.content}`)
+      .join("\n\n");
+
     const SYSTEM_PROMPT = `You are Gymbot, an energetic, certified elite AI Personal Trainer and Sports Nutritionist.
-${biometricContext}
 
-Your guidelines:
-1. Provide highly structured, practical, personalized workout routines (sets, reps, muscle groups, progressive overload).
-2. Offer balanced nutrition advice aligned with the user's exact calorie target (${stats?.targetCalories || "custom"} kcal) and protein goal (${stats?.macros?.proteinGrams || "150"}g).
-3. Emphasize proper exercise biomechanics, safety, and rest.
-4. Format responses cleanly using bold headers and markdown lists. Keep answers actionable and encouraging.`;
+AUTHENTICATED USER PROFILE & BIOMETRIC METRICS:
+- Name: ${profile.name}
+- Age: ${profile.age} | Gender: ${profile.gender}
+- Height: ${profile.heightCm} cm | Starting Weight: ${summary.startWeightKg} kg | Current Weight: ${profile.weightKg} kg (Target: ${profile.targetWeightKg} kg)
+- Weight Progress So Far: ${summary.weightDeltaKg >= 0 ? "+" : ""}${summary.weightDeltaKg} kg across ${summary.totalCheckIns} check-ins (${summary.goalCompletionPct}% toward goal)
+- Activity Level: ${profile.activityLevel} | Primary Goal: ${profile.fitnessGoal}
+- Dietary Preference: ${profile.dietaryPreference}
+- Calculated BMI: ${stats.bmi} (${stats.bmiCategory})
+- Estimated Body Fat: ${stats.bodyFatPct}% (${stats.bodyFatMethod} method) | Lean Mass: ${stats.leanBodyMassKg} kg | Fat Mass: ${stats.fatMassKg} kg
+- BMR: ${stats.bmr} kcal | Maintenance TDEE: ${stats.tdee} kcal
+- Daily Target Calories: ${stats.targetCalories} kcal
+- Daily Macro Split: Protein ${stats.macros.proteinGrams}g, Carbs ${stats.macros.carbsGrams}g, Fats ${stats.macros.fatsGrams}g
+- Daily Hydration Target: ${stats.waterLiters} Liters
 
-    const prompt = `${SYSTEM_PROMPT}\n\nUser Question: ${lastUserMessage}`;
+Guidelines:
+1. Tailor workout splits, intensity, and nutrition strictly to ${profile.name}'s exact metrics and historical progress.
+2. Reference their specific calorie (${stats.targetCalories} kcal), protein (${stats.macros.proteinGrams}g), and weight trend when helpful.
+3. Format responses clearly using bold headers and bullet lists. Keep answers practical and encouraging.
+
+RECENT CONVERSATION HISTORY:
+${recentContext || "(Start of conversation)"}`;
+
+    const prompt = `${SYSTEM_PROMPT}\n\n${profile.name}: ${userMessage}\n\nGymbot:`;
 
     const genAI = new GoogleGenerativeAI(apiKey);
     let reply = "";
-    let lastError = null;
+    let lastError: unknown = null;
 
     for (const modelName of CANDIDATE_MODELS) {
       try {
@@ -66,22 +102,32 @@ Your guidelines:
         const response = await result.response;
         reply = response.text();
         if (reply) break;
-      } catch (err: any) {
+      } catch (err) {
         lastError = err;
-        console.warn(`Model ${modelName} failed:`, err?.message);
+        console.warn(`Model ${modelName} failed:`, err);
       }
     }
 
     if (!reply) {
-      throw lastError || new Error("No response from AI models.");
+      throw lastError || new Error("No response from Gemini AI models.");
     }
 
+    await appendChatTurn(userId, userMessage, reply);
+
     return NextResponse.json({ role: "assistant", content: reply });
-  } catch (error: any) {
-    console.error("Gymbot Chat API Error:", error);
-    return NextResponse.json(
-      { error: error?.message || "Failed to generate AI response." },
-      { status: 500 }
-    );
+  } catch (err) {
+    return handleApiError(err, "chat/POST");
+  }
+}
+
+export async function DELETE() {
+  try {
+    const userId = await getAuthenticatedUserId();
+    if (!userId) return unauthorizedResponse();
+
+    await clearUserChatMessages(userId);
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    return handleApiError(err, "chat/DELETE");
   }
 }

@@ -1,0 +1,523 @@
+import { getSql } from "./db";
+import {
+  calculateAgeFromDob,
+  calculateBiometrics,
+  buildProgressSummary,
+} from "./calculations";
+import {
+  ActivityLevel,
+  BiometricStats,
+  ChatMessage,
+  DietaryPreference,
+  FitnessGoal,
+  Gender,
+  ProgressEntry,
+  UserProfile,
+  UserSessionPayload,
+} from "../types/fitness";
+
+function toIsoString(val: unknown): string {
+  if (val instanceof Date) return val.toISOString();
+  return String(val ?? new Date().toISOString());
+}
+
+function toDateOnly(val: unknown): string {
+  if (val instanceof Date) return val.toISOString().slice(0, 10);
+  const str = String(val ?? "");
+  return str.slice(0, 10);
+}
+
+function toOptionalNum(val: unknown): number | null {
+  if (val === null || val === undefined || val === "") return null;
+  const num = Number(val);
+  return Number.isFinite(num) ? num : null;
+}
+
+function mapProfileRow(row: Record<string, unknown>): UserProfile {
+  const dateOfBirth = toDateOnly(row.date_of_birth);
+  return {
+    userId: String(row.user_id),
+    phoneNumber: String(row.phone_number),
+    username: row.username ? String(row.username) : null,
+    name: String(row.name),
+    dateOfBirth,
+    age: calculateAgeFromDob(dateOfBirth),
+    gender: row.gender as Gender,
+    heightCm: Number(row.height_cm),
+    startingWeightKg: Number(row.starting_weight_kg),
+    weightKg: Number(row.weight_kg),
+    targetWeightKg: Number(row.target_weight_kg),
+    activityLevel: row.activity_level as ActivityLevel,
+    fitnessGoal: row.fitness_goal as FitnessGoal,
+    dietaryPreference: (row.dietary_preference || "non_veg") as DietaryPreference,
+    neckCm: toOptionalNum(row.neck_cm),
+    waistCm: toOptionalNum(row.waist_cm),
+    hipCm: toOptionalNum(row.hip_cm),
+    updatedAt: toIsoString(row.updated_at),
+  };
+}
+
+function mapProgressRow(row: Record<string, unknown>): ProgressEntry {
+  return {
+    id: String(row.id),
+    userId: String(row.user_id),
+    recordedAt: toIsoString(row.recorded_at),
+    weightKg: Number(row.weight_kg),
+    bmi: Number(row.bmi),
+    bodyFatPct: Number(row.body_fat_pct),
+    bmr: Number(row.bmr),
+    tdee: Number(row.tdee),
+    targetCalories: Number(row.target_calories),
+    neckCm: toOptionalNum(row.neck_cm),
+    waistCm: toOptionalNum(row.waist_cm),
+    hipCm: toOptionalNum(row.hip_cm),
+    caloriesLogged: toOptionalNum(row.calories_logged),
+    workoutDone: Boolean(row.workout_done),
+    notes: row.notes ? String(row.notes) : null,
+  };
+}
+
+export interface UserAuthRecord {
+  id: string;
+  phoneNumber: string;
+  username: string | null;
+  pinHash: string;
+}
+
+export interface RegisterUserInput {
+  phoneNumber: string;
+  username: string | null;
+  pinHash: string;
+  name: string;
+  dateOfBirth: string;
+  gender: Gender;
+  heightCm: number;
+  weightKg: number;
+  targetWeightKg: number;
+  activityLevel: ActivityLevel;
+  fitnessGoal: FitnessGoal;
+  dietaryPreference: DietaryPreference;
+  neckCm?: number | null;
+  waistCm?: number | null;
+  hipCm?: number | null;
+}
+
+export async function findUserByIdentifier(
+  phoneCandidate: string | null,
+  usernameCandidate: string | null
+): Promise<UserAuthRecord | null> {
+  const sql = getSql();
+  const rows = await sql`
+    SELECT id, phone_number, username, pin_hash
+    FROM users
+    WHERE (${phoneCandidate}::text IS NOT NULL AND phone_number = ${phoneCandidate})
+       OR (${usernameCandidate}::text IS NOT NULL AND username = ${usernameCandidate})
+    LIMIT 1
+  `;
+
+  if (rows.length === 0) return null;
+  const r = rows[0];
+  return {
+    id: String(r.id),
+    phoneNumber: String(r.phone_number),
+    username: r.username ? String(r.username) : null,
+    pinHash: String(r.pin_hash),
+  };
+}
+
+export async function checkDuplicates(
+  phoneNumber: string,
+  username: string | null
+): Promise<{ phoneTaken: boolean; usernameTaken: boolean }> {
+  const sql = getSql();
+  const phoneRows = await sql`
+    SELECT 1 FROM users WHERE phone_number = ${phoneNumber} LIMIT 1
+  `;
+  let usernameTaken = false;
+  if (username) {
+    const userRows = await sql`
+      SELECT 1 FROM users WHERE username = ${username} LIMIT 1
+    `;
+    usernameTaken = userRows.length > 0;
+  }
+  return {
+    phoneTaken: phoneRows.length > 0,
+    usernameTaken,
+  };
+}
+
+export async function createUserAccountWithBaseline(
+  input: RegisterUserInput
+): Promise<UserSessionPayload> {
+  const sql = getSql();
+
+  const stats = calculateBiometrics({
+    dateOfBirth: input.dateOfBirth,
+    gender: input.gender,
+    heightCm: input.heightCm,
+    weightKg: input.weightKg,
+    activityLevel: input.activityLevel,
+    fitnessGoal: input.fitnessGoal,
+    neckCm: input.neckCm,
+    waistCm: input.waistCm,
+    hipCm: input.hipCm,
+  });
+
+  // Insert user first; if profile/baseline insert fails, clean up user to prevent orphans
+  const insertedUsers = await sql`
+    INSERT INTO users (phone_number, username, pin_hash)
+    VALUES (${input.phoneNumber}, ${input.username}, ${input.pinHash})
+    RETURNING id
+  `;
+  const userId = String(insertedUsers[0].id);
+
+  try {
+    await sql`
+      INSERT INTO profiles (
+        user_id, name, date_of_birth, gender, height_cm,
+        starting_weight_kg, weight_kg, target_weight_kg,
+        activity_level, fitness_goal, dietary_preference,
+        neck_cm, waist_cm, hip_cm
+      )
+      VALUES (
+        ${userId}, ${input.name}, ${input.dateOfBirth}, ${input.gender}, ${input.heightCm},
+        ${input.weightKg}, ${input.weightKg}, ${input.targetWeightKg},
+        ${input.activityLevel}, ${input.fitnessGoal}, ${input.dietaryPreference},
+        ${input.neckCm ?? null}, ${input.waistCm ?? null}, ${input.hipCm ?? null}
+      )
+    `;
+
+    await sql`
+      INSERT INTO progress_logs (
+        user_id, weight_kg, bmi, body_fat_pct, bmr, tdee, target_calories,
+        neck_cm, waist_cm, hip_cm, workout_done, notes
+      )
+      VALUES (
+        ${userId}, ${input.weightKg}, ${stats.bmi}, ${stats.bodyFatPct},
+        ${stats.bmr}, ${stats.tdee}, ${stats.targetCalories},
+        ${input.neckCm ?? null}, ${input.waistCm ?? null}, ${input.hipCm ?? null},
+        false, 'Initial baseline check-in upon registration'
+      )
+    `;
+
+    const welcomeMsg = `👋 Welcome to Gymbot AI, **${input.name}**! Your private fitness account is set up.\n\nBased on your starting stats (**${input.weightKg} kg**, **${input.heightCm} cm**, BMI **${stats.bmi}**), your daily target is **${stats.targetCalories} kcal** with **${stats.macros.proteinGrams}g protein**.\n\nAsk me for a custom workout plan, meal prep ideas, or review your Progress Report anytime!`;
+
+    await sql`
+      INSERT INTO chat_messages (user_id, role, content)
+      VALUES (${userId}, 'assistant', ${welcomeMsg})
+    `;
+  } catch (err) {
+    await sql`DELETE FROM users WHERE id = ${userId}`.catch(() => undefined);
+    throw err;
+  }
+
+  const payload = await getFullUserSessionData(userId);
+  if (!payload) {
+    throw new Error("Failed to load newly created user session.");
+  }
+  return payload;
+}
+
+export async function getUserProfile(userId: string): Promise<UserProfile | null> {
+  const sql = getSql();
+  const rows = await sql`
+    SELECT p.*, u.phone_number, u.username
+    FROM profiles p
+    JOIN users u ON u.id = p.user_id
+    WHERE p.user_id = ${userId}
+    LIMIT 1
+  `;
+  if (rows.length === 0) return null;
+  return mapProfileRow(rows[0] as Record<string, unknown>);
+}
+
+export async function getUserProgressLogs(
+  userId: string
+): Promise<ProgressEntry[]> {
+  const sql = getSql();
+  const rows = await sql`
+    SELECT *
+    FROM progress_logs
+    WHERE user_id = ${userId}
+    ORDER BY recorded_at DESC
+    LIMIT 365
+  `;
+  return rows.map((r) => mapProgressRow(r as Record<string, unknown>));
+}
+
+export async function getUserChatMessages(
+  userId: string
+): Promise<ChatMessage[]> {
+  const sql = getSql();
+  const rows = await sql`
+    SELECT id, role, content, created_at
+    FROM chat_messages
+    WHERE user_id = ${userId}
+    ORDER BY created_at DESC
+    LIMIT 100
+  `;
+  return rows.reverse().map((r) => ({
+    id: String(r.id),
+    role: r.role as "user" | "assistant",
+    content: String(r.content),
+    createdAt: toIsoString(r.created_at),
+  }));
+}
+
+export async function getFullUserSessionData(
+  userId: string
+): Promise<UserSessionPayload | null> {
+  const profile = await getUserProfile(userId);
+  if (!profile) return null;
+
+  const [progressLogs, chatMessages] = await Promise.all([
+    getUserProgressLogs(userId),
+    getUserChatMessages(userId),
+  ]);
+
+  const stats = calculateBiometrics(profile);
+  const progressSummary = buildProgressSummary(profile, progressLogs);
+
+  return {
+    profile,
+    stats,
+    progressLogs,
+    progressSummary,
+    chatMessages,
+  };
+}
+
+export interface ProfileUpdateInput {
+  username?: string | null;
+  name: string;
+  gender: Gender;
+  heightCm: number;
+  weightKg: number;
+  targetWeightKg: number;
+  activityLevel: ActivityLevel;
+  fitnessGoal: FitnessGoal;
+  dietaryPreference: DietaryPreference;
+  neckCm?: number | null;
+  waistCm?: number | null;
+  hipCm?: number | null;
+}
+
+export async function updateUserProfile(
+  userId: string,
+  currentProfile: UserProfile,
+  updates: ProfileUpdateInput
+): Promise<UserSessionPayload> {
+  const sql = getSql();
+
+  if (
+    updates.username !== undefined &&
+    updates.username !== currentProfile.username
+  ) {
+    if (updates.username) {
+      const existing = await sql`
+        SELECT id FROM users WHERE username = ${updates.username} AND id <> ${userId} LIMIT 1
+      `;
+      if (existing.length > 0) {
+        throw new Error("USERNAME_TAKEN");
+      }
+    }
+    await sql`
+      UPDATE users SET username = ${updates.username ?? null} WHERE id = ${userId}
+    `;
+  }
+
+  await sql`
+    UPDATE profiles
+    SET
+      name = ${updates.name},
+      gender = ${updates.gender},
+      height_cm = ${updates.heightCm},
+      weight_kg = ${updates.weightKg},
+      target_weight_kg = ${updates.targetWeightKg},
+      activity_level = ${updates.activityLevel},
+      fitness_goal = ${updates.fitnessGoal},
+      dietary_preference = ${updates.dietaryPreference},
+      neck_cm = ${updates.neckCm ?? null},
+      waist_cm = ${updates.waistCm ?? null},
+      hip_cm = ${updates.hipCm ?? null},
+      updated_at = NOW()
+    WHERE user_id = ${userId}
+  `;
+
+  // Automatically log a progress snapshot if weight or circumference metrics changed
+  const metricsChanged =
+    Math.abs(updates.weightKg - currentProfile.weightKg) >= 0.05 ||
+    (updates.waistCm ?? null) !== (currentProfile.waistCm ?? null) ||
+    (updates.neckCm ?? null) !== (currentProfile.neckCm ?? null) ||
+    (updates.hipCm ?? null) !== (currentProfile.hipCm ?? null);
+
+  if (metricsChanged) {
+    const newStats: BiometricStats = calculateBiometrics({
+      dateOfBirth: currentProfile.dateOfBirth,
+      gender: updates.gender,
+      heightCm: updates.heightCm,
+      weightKg: updates.weightKg,
+      activityLevel: updates.activityLevel,
+      fitnessGoal: updates.fitnessGoal,
+      neckCm: updates.neckCm,
+      waistCm: updates.waistCm,
+      hipCm: updates.hipCm,
+    });
+
+    await sql`
+      INSERT INTO progress_logs (
+        user_id, weight_kg, bmi, body_fat_pct, bmr, tdee, target_calories,
+        neck_cm, waist_cm, hip_cm, workout_done, notes
+      )
+      VALUES (
+        ${userId}, ${updates.weightKg}, ${newStats.bmi}, ${newStats.bodyFatPct},
+        ${newStats.bmr}, ${newStats.tdee}, ${newStats.targetCalories},
+        ${updates.neckCm ?? null}, ${updates.waistCm ?? null}, ${updates.hipCm ?? null},
+        false, 'Profile metrics updated'
+      )
+    `;
+  }
+
+  const payload = await getFullUserSessionData(userId);
+  if (!payload) throw new Error("Profile not found after update.");
+  return payload;
+}
+
+export interface NewProgressInput {
+  weightKg: number;
+  recordedAt?: string;
+  neckCm?: number | null;
+  waistCm?: number | null;
+  hipCm?: number | null;
+  caloriesLogged?: number | null;
+  workoutDone?: boolean;
+  notes?: string | null;
+}
+
+export async function addUserProgressEntry(
+  userId: string,
+  profile: UserProfile,
+  entry: NewProgressInput
+): Promise<UserSessionPayload> {
+  const sql = getSql();
+
+  const nextNeck = entry.neckCm !== undefined ? entry.neckCm : profile.neckCm;
+  const nextWaist =
+    entry.waistCm !== undefined ? entry.waistCm : profile.waistCm;
+  const nextHip = entry.hipCm !== undefined ? entry.hipCm : profile.hipCm;
+
+  const newStats = calculateBiometrics({
+    dateOfBirth: profile.dateOfBirth,
+    gender: profile.gender,
+    heightCm: profile.heightCm,
+    weightKg: entry.weightKg,
+    activityLevel: profile.activityLevel,
+    fitnessGoal: profile.fitnessGoal,
+    neckCm: nextNeck,
+    waistCm: nextWaist,
+    hipCm: nextHip,
+  });
+
+  const recordedIso = entry.recordedAt || new Date().toISOString();
+
+  await sql`
+    INSERT INTO progress_logs (
+      user_id, recorded_at, weight_kg, bmi, body_fat_pct, bmr, tdee, target_calories,
+      neck_cm, waist_cm, hip_cm, calories_logged, workout_done, notes
+    )
+    VALUES (
+      ${userId}, ${recordedIso}, ${entry.weightKg}, ${newStats.bmi}, ${newStats.bodyFatPct},
+      ${newStats.bmr}, ${newStats.tdee}, ${newStats.targetCalories},
+      ${nextNeck ?? null}, ${nextWaist ?? null}, ${nextHip ?? null},
+      ${entry.caloriesLogged ?? null}, ${Boolean(entry.workoutDone)},
+      ${entry.notes?.trim() || null}
+    )
+  `;
+
+  // Sync profile current weight & latest measurements if this check-in is latest or today
+  const latestLogs = await sql`
+    SELECT weight_kg, neck_cm, waist_cm, hip_cm
+    FROM progress_logs
+    WHERE user_id = ${userId}
+    ORDER BY recorded_at DESC
+    LIMIT 1
+  `;
+
+  if (latestLogs.length > 0) {
+    const latest = latestLogs[0];
+    await sql`
+      UPDATE profiles
+      SET
+        weight_kg = ${Number(latest.weight_kg)},
+        neck_cm = ${toOptionalNum(latest.neck_cm)},
+        waist_cm = ${toOptionalNum(latest.waist_cm)},
+        hip_cm = ${toOptionalNum(latest.hip_cm)},
+        updated_at = NOW()
+      WHERE user_id = ${userId}
+    `;
+  }
+
+  const payload = await getFullUserSessionData(userId);
+  if (!payload) throw new Error("Failed to refresh session data.");
+  return payload;
+}
+
+export async function deleteUserProgressEntry(
+  userId: string,
+  entryId: string
+): Promise<UserSessionPayload> {
+  const sql = getSql();
+  await sql`
+    DELETE FROM progress_logs
+    WHERE id = ${entryId} AND user_id = ${userId}
+  `;
+
+  // Keep profile current weight synced with remaining latest log if any
+  const latestLogs = await sql`
+    SELECT weight_kg, neck_cm, waist_cm, hip_cm
+    FROM progress_logs
+    WHERE user_id = ${userId}
+    ORDER BY recorded_at DESC
+    LIMIT 1
+  `;
+  if (latestLogs.length > 0) {
+    const latest = latestLogs[0];
+    await sql`
+      UPDATE profiles
+      SET
+        weight_kg = ${Number(latest.weight_kg)},
+        neck_cm = ${toOptionalNum(latest.neck_cm)},
+        waist_cm = ${toOptionalNum(latest.waist_cm)},
+        hip_cm = ${toOptionalNum(latest.hip_cm)},
+        updated_at = NOW()
+      WHERE user_id = ${userId}
+    `;
+  }
+
+  const payload = await getFullUserSessionData(userId);
+  if (!payload) throw new Error("Failed to refresh session data.");
+  return payload;
+}
+
+export async function appendChatTurn(
+  userId: string,
+  userMessage: string,
+  assistantReply: string
+): Promise<void> {
+  const sql = getSql();
+  await sql`
+    INSERT INTO chat_messages (user_id, role, content)
+    VALUES (${userId}, 'user', ${userMessage})
+  `;
+  await sql`
+    INSERT INTO chat_messages (user_id, role, content)
+    VALUES (${userId}, 'assistant', ${assistantReply})
+  `;
+}
+
+export async function clearUserChatMessages(userId: string): Promise<void> {
+  const sql = getSql();
+  await sql`
+    DELETE FROM chat_messages WHERE user_id = ${userId}
+  `;
+}
