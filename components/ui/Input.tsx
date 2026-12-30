@@ -1,5 +1,4 @@
 import type { InputHTMLAttributes, SelectHTMLAttributes } from "react";
-import { ChevronDown } from "lucide-react";
 
 const CONTROL_BASE =
   "w-full h-10 bg-[#09090b] border border-zinc-800 rounded-xl px-3 text-sm text-zinc-100 placeholder-zinc-400 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:border-emerald-500";
@@ -55,19 +54,13 @@ export function Select({
           {label}
         </label>
       )}
-      <div className="relative">
-        <select
-          id={id}
-          className={`${CONTROL_BASE} appearance-none [-webkit-appearance:none] [-moz-appearance:none] bg-none pr-8 cursor-pointer ${className}`}
-          {...props}
-        >
-          {children}
-        </select>
-        <ChevronDown
-          aria-hidden="true"
-          className="w-4 h-4 text-zinc-400 pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2"
-        />
-      </div>
+      <select
+        id={id}
+        className={`${CONTROL_BASE} cursor-pointer ${className}`}
+        {...props}
+      >
+        {children}
+      </select>
       {hint && <p className="text-xs text-zinc-400">{hint}</p>}
     </div>
   );
