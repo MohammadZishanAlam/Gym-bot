@@ -12,13 +12,13 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    "bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-500/30",
+    "bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-600 dark:border-emerald-500/30",
   secondary:
-    "bg-zinc-800 hover:bg-zinc-700 text-zinc-100 border border-zinc-700",
+    "bg-zinc-100 hover:bg-zinc-200 text-zinc-900 border border-zinc-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-100 dark:border-zinc-700",
   ghost:
-    "bg-transparent hover:bg-zinc-800 text-zinc-300 hover:text-white border border-zinc-800",
+    "bg-transparent hover:bg-zinc-100 text-zinc-700 hover:text-zinc-950 border border-zinc-300 dark:hover:bg-zinc-800 dark:text-zinc-300 dark:hover:text-white dark:border-zinc-800",
   danger:
-    "bg-red-950 hover:bg-red-900 text-red-200 border border-red-800",
+    "bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 dark:bg-red-950 dark:hover:bg-red-900 dark:text-red-200 dark:border-red-800",
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
@@ -39,7 +39,7 @@ export function Button({
   return (
     <button
       type={type}
-      className={`inline-flex items-center justify-center gap-2 font-medium transition whitespace-nowrap cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 focus-visible:ring-offset-[#09090b] ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${
+      className={`inline-flex items-center justify-center gap-2 font-medium transition whitespace-nowrap cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#09090b] ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${
         fullWidth ? "w-full" : ""
       } ${className}`}
       {...props}

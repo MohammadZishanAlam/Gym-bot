@@ -1,13 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { ChatMessage, UserSessionPayload } from "../types/fitness";
+import { useEffect, useMemo, useState } from "react";
+import {
+  ChatMessage,
+  ProgressEntry,
+  UserSessionPayload,
+} from "../types/fitness";
 import AuthScreen from "../components/AuthScreen";
 import FitnessDashboard from "../components/FitnessDashboard";
 import ProgressReport from "../components/ProgressReport";
 import CoachView from "../components/CoachView";
 import AccountView from "../components/AccountView";
-import EditProfileModal, { EditProfileInput } from "../components/EditProfileModal";
+import EditProfileModal, {
+  EditProfileInput,
+} from "../components/EditProfileModal";
+import { ThemeToggle } from "../components/ThemeProvider";
 import { Card } from "../components/ui/Card";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
@@ -15,6 +22,7 @@ import { Tabs, TabOption } from "../components/ui/Tabs";
 import {
   Activity,
   Dumbbell,
+  Flame,
   LayoutDashboard,
   LogOut,
   MessageSquare,
@@ -25,11 +33,47 @@ import {
 type ActiveTab = "dashboard" | "report" | "chat" | "settings";
 
 const NAV_TABS: TabOption<ActiveTab>[] = [
-  { id: "dashboard", label: "Overview", icon: <LayoutDashboard className="w-3.5 h-3.5" /> },
-  { id: "report", label: "Progress", icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  { id: "chat", label: "Coach", icon: <MessageSquare className="w-3.5 h-3.5" /> },
-  { id: "settings", label: "Account", icon: <Settings className="w-3.5 h-3.5" /> },
+  {
+    id: "dashboard",
+    label: "Overview",
+    icon: <LayoutDashboard className="w-3.5 h-3.5" />,
+  },
+  {
+    id: "report",
+    label: "Progress",
+    icon: <TrendingUp className="w-3.5 h-3.5" />,
+  },
+  {
+    id: "chat",
+    label: "Coach",
+    icon: <MessageSquare className="w-3.5 h-3.5" />,
+  },
+  {
+    id: "settings",
+    label: "Account",
+    icon: <Settings className="w-3.5 h-3.5" />,
+  },
 ];
+
+function computeCheckInStreakDays(entries: ProgressEntry[]): number {
+  if (entries.length === 0) return 0;
+  const uniqueDays = Array.from(
+    new Set(entries.map((e) => e.recordedAt.slice(0, 10)))
+  ).sort((a, b) => (a > b ? -1 : 1));
+
+  let streak = 1;
+  for (let i = 1; i < uniqueDays.length; i++) {
+    const prev = new Date(`${uniqueDays[i - 1]}T00:00:00Z`).getTime();
+    const curr = new Date(`${uniqueDays[i]}T00:00:00Z`).getTime();
+    const diffDays = Math.round((prev - curr) / (24 * 60 * 60 * 1000));
+    if (diffDays === 1) {
+      streak += 1;
+    } else {
+      break;
+    }
+  }
+  return streak;
+}
 
 export default function Home() {
   const [session, setSession] = useState<UserSessionPayload | null>(null);
@@ -64,6 +108,11 @@ export default function Home() {
       active = false;
     };
   }, []);
+
+  const streakDays = useMemo(
+    () => computeCheckInStreakDays(session?.progressLogs ?? []),
+    [session?.progressLogs]
+  );
 
   const handleSetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -277,8 +326,9 @@ export default function Home() {
 
   if (isCheckingAuth) {
     return (
-      <div className="h-screen bg-[#09090b] flex items-center justify-center text-zinc-300 text-sm">
-        <Activity className="w-4 h-4 animate-spin mr-2 text-emerald-400" /> Loading session...
+      <div className="h-screen bg-zinc-50 dark:bg-[#09090b] flex items-center justify-center text-zinc-600 dark:text-zinc-300 text-sm">
+        <Activity className="w-4 h-4 animate-spin mr-2 text-emerald-600 dark:text-emerald-400" />{" "}
+        Loading session...
       </div>
     );
   }
@@ -289,24 +339,31 @@ export default function Home() {
 
   if (session.requiresPasswordSetup) {
     return (
-      <div className="min-h-screen bg-[#09090b] text-zinc-100 flex items-center justify-center p-4">
+      <div className="min-h-screen bg-zinc-50 dark:bg-[#09090b] text-zinc-900 dark:text-zinc-100 flex items-center justify-center p-4">
         <div className="w-full max-w-[440px] space-y-4">
-          <div className="flex items-center gap-4 px-1">
-            <div className="w-10 h-10 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-emerald-400">
-              <Dumbbell className="w-5 h-5" />
+          <div className="flex items-center justify-between px-1">
+            <div className="flex items-center gap-4">
+              <div className="w-10 h-10 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
+                <Dumbbell className="w-5 h-5" />
+              </div>
+              <div>
+                <h1 className="text-lg font-semibold text-zinc-900 dark:text-white">
+                  Gymbot
+                </h1>
+                <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                  Security upgrade required
+                </p>
+              </div>
             </div>
-            <div>
-              <h1 className="text-lg font-semibold text-white">Gymbot</h1>
-              <p className="text-xs text-zinc-400">Security upgrade required</p>
-            </div>
+            <ThemeToggle />
           </div>
 
           <Card padding="md" className="space-y-4">
             <div>
-              <h2 className="text-base font-semibold text-white">
+              <h2 className="text-base font-semibold text-zinc-900 dark:text-white">
                 Set your account password
               </h2>
-              <p className="text-xs text-zinc-400 mt-1">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1">
                 Gymbot replaced birthdate PIN sign-in with passwords. Set a password for {session.profile.name} to continue.
               </p>
             </div>
@@ -314,7 +371,7 @@ export default function Home() {
             {passwordError && (
               <div
                 role="alert"
-                className="p-3 rounded-xl bg-red-950/60 border border-red-500/40 text-xs text-red-200"
+                className="p-3 rounded-xl bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-500/40 text-xs text-red-700 dark:text-red-200"
               >
                 {passwordError}
               </div>
@@ -364,15 +421,15 @@ export default function Home() {
     session;
 
   return (
-    <div className="flex flex-col h-screen bg-[#09090b] text-zinc-100">
+    <div className="flex flex-col h-screen bg-zinc-50 dark:bg-[#09090b] text-zinc-900 dark:text-zinc-100">
       {/* Top Bar — non-clipping flex layout matching max-w-5xl */}
-      <header className="h-14 border-b border-zinc-800 bg-zinc-950/95 backdrop-blur sticky top-0 z-30 print:hidden flex-shrink-0">
-        <div className="max-w-5xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4">
+      <header className="h-14 border-b border-zinc-200 dark:border-zinc-800 bg-white/95 dark:bg-zinc-950/95 backdrop-blur sticky top-0 z-30 print:hidden flex-shrink-0">
+        <div className="max-w-5xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2.5 flex-shrink-0">
-            <div className="w-8 h-8 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center text-emerald-400">
+            <div className="w-8 h-8 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
               <Dumbbell className="w-4 h-4" />
             </div>
-            <span className="font-semibold text-base text-white tracking-tight">
+            <span className="font-semibold text-base text-zinc-900 dark:text-white tracking-tight">
               Gymbot
             </span>
           </div>
@@ -387,29 +444,37 @@ export default function Home() {
             />
           </div>
 
-          {/* User Chip & Logout (never clips on narrow viewports) */}
+          {/* Streak + User Chip + Theme Toggle + Logout */}
           <div className="flex items-center gap-2 min-w-0">
+            <span className="hidden lg:inline-flex items-center gap-1 px-2.5 h-8 rounded-full bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-medium tabular-nums flex-shrink-0">
+              <Flame className="w-3.5 h-3.5" />
+              {streakDays}d streak
+            </span>
+
             <button
               type="button"
               onClick={() => setIsEditModalOpen(true)}
-              className="flex items-center gap-2 pl-1.5 pr-3 h-8 bg-zinc-900 hover:bg-zinc-800 rounded-full border border-zinc-800 transition text-xs cursor-pointer min-w-0 max-w-[180px] sm:max-w-[240px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className="flex items-center gap-2 pl-1.5 pr-2.5 h-8 bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 rounded-full border border-zinc-200 dark:border-zinc-800 transition text-xs cursor-pointer min-w-0 max-w-[140px] sm:max-w-[200px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               <div className="w-5 h-5 rounded-full bg-emerald-600 flex items-center justify-center text-white text-[11px] font-semibold flex-shrink-0">
                 {profile.name.charAt(0).toUpperCase()}
               </div>
-              <span className="text-zinc-200 font-medium truncate">
+              <span className="text-zinc-900 dark:text-zinc-200 font-medium truncate">
                 {profile.name}
               </span>
-              <span className="hidden sm:inline text-zinc-400 text-xs tabular-nums flex-shrink-0">
+              <span className="hidden sm:inline text-zinc-600 dark:text-zinc-400 text-xs tabular-nums flex-shrink-0">
                 {profile.weightKg} kg
               </span>
             </button>
+
+            <ThemeToggle />
+
             <button
               type="button"
               onClick={handleLogout}
               title="Sign out"
               aria-label="Sign out"
-              className="h-8 w-8 inline-flex items-center justify-center bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-red-300 rounded-xl border border-zinc-800 transition cursor-pointer flex-shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className="h-8 w-8 inline-flex items-center justify-center bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:text-red-600 dark:hover:text-red-300 rounded-xl border border-zinc-300 dark:border-zinc-800 transition cursor-pointer flex-shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               <LogOut className="w-4 h-4" />
             </button>
@@ -452,6 +517,7 @@ export default function Home() {
             stats={stats}
             messages={chatMessages}
             loading={chatLoading}
+            streakDays={streakDays}
             onSendMessage={sendMessage}
             onClearChat={handleClearChat}
           />
@@ -474,7 +540,7 @@ export default function Home() {
       {/* Mobile Bottom Tab Bar */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 h-16 bg-zinc-950/95 backdrop-blur border-t border-zinc-800 grid grid-cols-4 px-2 print:hidden"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 h-16 bg-white/95 dark:bg-zinc-950/95 backdrop-blur border-t border-zinc-200 dark:border-zinc-800 grid grid-cols-4 px-2 print:hidden"
       >
         {NAV_TABS.map((tab) => {
           const active = activeTab === tab.id;
@@ -486,8 +552,8 @@ export default function Home() {
               aria-current={active ? "page" : undefined}
               className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium rounded-xl my-1 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                 active
-                  ? "text-emerald-400 bg-zinc-900"
-                  : "text-zinc-400 hover:text-zinc-200"
+                  ? "text-emerald-600 dark:text-emerald-400 bg-zinc-100 dark:bg-zinc-900"
+                  : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
               }`}
             >
               {tab.icon}

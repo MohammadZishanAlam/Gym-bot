@@ -27,7 +27,7 @@ export function Tabs<T extends string>({
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className={`inline-flex items-center gap-1 p-1 bg-[#09090b] border border-zinc-800 rounded-xl ${
+      className={`inline-flex items-center gap-1 p-1 bg-zinc-100 dark:bg-[#09090b] border border-zinc-200 dark:border-zinc-800 rounded-xl ${
         fullWidth ? "w-full grid" : ""
       } ${className}`}
       style={
@@ -47,8 +47,8 @@ export function Tabs<T extends string>({
             onClick={() => onChange(opt.id)}
             className={`h-8 px-3 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-2 transition whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
               active
-                ? "bg-zinc-800 text-white"
-                : "text-zinc-400 hover:text-zinc-100"
+                ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm dark:shadow-none"
+                : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
             }`}
           >
             {opt.icon}

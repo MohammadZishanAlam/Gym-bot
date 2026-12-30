@@ -130,15 +130,18 @@ export default function EditProfileModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="edit-profile-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 dark:bg-black/80 backdrop-blur-sm overflow-y-auto"
     >
       <Card padding="md" className="w-full max-w-lg shadow-2xl my-6">
-        <div className="flex items-center justify-between pb-4 border-b border-zinc-800">
+        <div className="flex items-center justify-between pb-4 border-b border-zinc-200 dark:border-zinc-800">
           <div>
-            <h2 id="edit-profile-title" className="text-base font-semibold text-white">
+            <h2
+              id="edit-profile-title"
+              className="text-base font-semibold text-zinc-900 dark:text-white"
+            >
               Edit profile
             </h2>
-            <p className="text-xs text-zinc-400 mt-0.5">
+            <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
               Weight or measurement changes are logged to your Progress report.
             </p>
           </div>
@@ -146,7 +149,7 @@ export default function EditProfileModal({
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="p-1.5 text-zinc-400 hover:text-white rounded-lg hover:bg-zinc-800 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            className="p-1.5 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
           >
             <X className="w-4 h-4" />
           </button>
@@ -155,7 +158,7 @@ export default function EditProfileModal({
         {error && (
           <div
             role="alert"
-            className="mt-4 p-3 rounded-xl bg-red-950/60 border border-red-500/40 text-xs text-red-200"
+            className="mt-4 p-3 rounded-xl bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-500/40 text-xs text-red-700 dark:text-red-200"
           >
             {error}
           </div>
@@ -183,16 +186,16 @@ export default function EditProfileModal({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-4 text-xs bg-[#09090b] border border-zinc-800 rounded-xl p-3 text-zinc-400 tabular-nums">
+          <div className="grid grid-cols-2 gap-4 text-xs bg-zinc-50 dark:bg-[#09090b] border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 text-zinc-600 dark:text-zinc-400 tabular-nums">
             <div>
               Phone:{" "}
-              <span className="text-zinc-200 font-medium">
+              <span className="text-zinc-900 dark:text-zinc-200 font-medium">
                 {existingProfile.phoneNumber}
               </span>
             </div>
             <div>
               DOB:{" "}
-              <span className="text-zinc-200 font-medium">
+              <span className="text-zinc-900 dark:text-zinc-200 font-medium">
                 {existingProfile.dateOfBirth}
               </span>{" "}
               ({existingProfile.age} yrs)
@@ -200,15 +203,17 @@ export default function EditProfileModal({
           </div>
 
           <div className="space-y-1">
-            <span className="block text-xs font-medium text-zinc-200">Sex</span>
+            <span className="block text-xs font-medium text-zinc-700 dark:text-zinc-200">
+              Sex
+            </span>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => setGender("male")}
                 className={`h-10 rounded-xl border text-xs font-medium transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                   gender === "male"
-                    ? "bg-emerald-500/15 border-emerald-500 text-emerald-300"
-                    : "bg-[#09090b] border-zinc-800 text-zinc-300 hover:text-white"
+                    ? "bg-emerald-50 dark:bg-emerald-500/15 border-emerald-600 dark:border-emerald-500 text-emerald-700 dark:text-emerald-300"
+                    : "bg-white dark:bg-[#09090b] border-zinc-300 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300"
                 }`}
               >
                 Male
@@ -218,8 +223,8 @@ export default function EditProfileModal({
                 onClick={() => setGender("female")}
                 className={`h-10 rounded-xl border text-xs font-medium transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                   gender === "female"
-                    ? "bg-emerald-500/15 border-emerald-500 text-emerald-300"
-                    : "bg-[#09090b] border-zinc-800 text-zinc-300 hover:text-white"
+                    ? "bg-emerald-50 dark:bg-emerald-500/15 border-emerald-600 dark:border-emerald-500 text-emerald-700 dark:text-emerald-300"
+                    : "bg-white dark:bg-[#09090b] border-zinc-300 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300"
                 }`}
               >
                 Female
@@ -327,7 +332,7 @@ export default function EditProfileModal({
           </div>
 
           <div className="space-y-1">
-            <span className="block text-xs font-medium text-zinc-200">
+            <span className="block text-xs font-medium text-zinc-700 dark:text-zinc-200">
               Primary goal
             </span>
             <div className="grid grid-cols-4 gap-2">
@@ -338,8 +343,8 @@ export default function EditProfileModal({
                   onClick={() => setFitnessGoal(g.id)}
                   className={`h-10 px-2 rounded-xl border text-xs font-medium whitespace-nowrap transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                     fitnessGoal === g.id
-                      ? "bg-emerald-500/15 border-emerald-500 text-emerald-300"
-                      : "bg-[#09090b] border-zinc-800 text-zinc-300 hover:text-white"
+                      ? "bg-emerald-50 dark:bg-emerald-500/15 border-emerald-600 dark:border-emerald-500 text-emerald-700 dark:text-emerald-300"
+                      : "bg-white dark:bg-[#09090b] border-zinc-300 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300"
                   }`}
                 >
                   {g.label}

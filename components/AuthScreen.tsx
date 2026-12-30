@@ -12,6 +12,7 @@ import { Card } from "./ui/Card";
 import { Button } from "./ui/Button";
 import { Input, Select } from "./ui/Input";
 import { Tabs } from "./ui/Tabs";
+import { ThemeToggle } from "./ThemeProvider";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -215,7 +216,11 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
       return;
     }
 
-    if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+    if (
+      password.length < 8 ||
+      !/[A-Za-z]/.test(password) ||
+      !/\d/.test(password)
+    ) {
       setError(
         "Password must be at least 8 characters with at least one letter and one number."
       );
@@ -274,30 +279,36 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   const maxDob = new Date().toISOString().slice(0, 10);
 
   return (
-    <div className="min-h-screen bg-[#09090b] text-zinc-100 flex flex-col justify-center items-center p-4 sm:p-6">
+    <div className="min-h-screen bg-zinc-50 dark:bg-[#09090b] text-zinc-900 dark:text-zinc-100 flex flex-col justify-center items-center p-4 sm:p-6">
       <div className="w-full max-w-[460px] space-y-4">
-        {/* Brand Block */}
-        <div className="flex items-center gap-4 px-1">
-          <div className="w-10 h-10 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-emerald-400 flex-shrink-0">
-            <Dumbbell className="w-5 h-5" />
+        {/* Brand Block + Theme Toggle */}
+        <div className="flex items-center justify-between gap-4 px-1">
+          <div className="flex items-center gap-4">
+            <div className="w-10 h-10 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-emerald-600 dark:text-emerald-400 flex-shrink-0 shadow-sm dark:shadow-none">
+              <Dumbbell className="w-5 h-5" />
+            </div>
+            <div>
+              <h1 className="text-lg font-semibold tracking-tight text-zinc-900 dark:text-white leading-tight">
+                Gymbot
+              </h1>
+              <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                Personal body metrics, progress logs, and coaching
+              </p>
+            </div>
           </div>
-          <div>
-            <h1 className="text-lg font-semibold tracking-tight text-white leading-tight">
-              Gymbot
-            </h1>
-            <p className="text-xs text-zinc-400">
-              Personal body metrics, progress logs, and coaching
-            </p>
-          </div>
+          <ThemeToggle />
         </div>
 
-        {/* Setup diagnostic banner (hidden once configured) */}
+        {/* Setup diagnostic banner */}
         {setupIncomplete && (
-          <Card padding="sm" className="border-amber-500/40 bg-amber-950/40">
-            <div className="text-xs font-medium flex items-center gap-2 text-amber-300">
+          <Card
+            padding="sm"
+            className="border-amber-400/60 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-950/40"
+          >
+            <div className="text-xs font-medium flex items-center gap-2 text-amber-800 dark:text-amber-300">
               <AlertTriangle className="w-4 h-4 flex-shrink-0" /> Database setup required
             </div>
-            <ul className="list-disc list-inside space-y-1 text-amber-200 text-xs mt-2">
+            <ul className="list-disc list-inside space-y-1 text-amber-700 dark:text-amber-200 text-xs mt-2">
               {!health.config?.databaseUrl && (
                 <li>Missing <code>DATABASE_URL</code> environment variable.</li>
               )}
@@ -323,7 +334,7 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
           />
 
           {notice && (
-            <div className="p-3 rounded-xl bg-emerald-950/50 border border-emerald-500/40 text-xs text-emerald-200">
+            <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-500/40 text-xs text-emerald-800 dark:text-emerald-200">
               {notice}
             </div>
           )}
@@ -331,9 +342,9 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
           {error && (
             <div
               role="alert"
-              className="p-3 rounded-xl bg-red-950/60 border border-red-500/40 text-xs text-red-200 flex items-start gap-2"
+              className="p-3 rounded-xl bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-500/40 text-xs text-red-700 dark:text-red-200 flex items-start gap-2"
             >
-              <AlertTriangle className="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5" />
+              <AlertTriangle className="w-4 h-4 text-red-500 dark:text-red-400 flex-shrink-0 mt-0.5" />
               <span>{error}</span>
             </div>
           )}
@@ -349,13 +360,13 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                 value={loginIdentifier}
                 onChange={(e) => setLoginIdentifier(e.target.value)}
                 placeholder="+919876543210 or username"
-                hint="You can sign in with your 10-digit phone number, full number, or username."
+                hint="Sign in with your 10-digit phone number, full number, or username."
               />
 
               <div className="space-y-1">
                 <label
                   htmlFor="login-password"
-                  className="block text-xs font-medium text-zinc-200"
+                  className="block text-xs font-medium text-zinc-700 dark:text-zinc-200"
                 >
                   Password
                 </label>
@@ -367,13 +378,13 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                     value={loginPassword}
                     onChange={(e) => setLoginPassword(e.target.value)}
                     placeholder="Enter your password"
-                    className="w-full h-10 bg-[#09090b] border border-zinc-800 rounded-xl pl-3 pr-10 text-sm text-zinc-100 placeholder-zinc-400 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:border-emerald-500"
+                    className="w-full h-10 bg-white dark:bg-[#09090b] border border-zinc-300 dark:border-zinc-800 rounded-xl pl-3 pr-10 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-500 dark:placeholder-zinc-400 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:border-emerald-500"
                   />
                   <button
                     type="button"
                     onClick={() => setShowLoginPassword(!showLoginPassword)}
                     aria-label={showLoginPassword ? "Hide password" : "Show password"}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-zinc-400 hover:text-zinc-200 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
                   >
                     {showLoginPassword ? (
                       <EyeOff className="w-4 h-4" />
@@ -396,7 +407,7 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                     setError(null);
                     setNotice(null);
                   }}
-                  className="text-xs text-zinc-400 hover:text-emerald-400 underline rounded px-1 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
+                  className="text-xs text-zinc-600 dark:text-zinc-400 hover:text-emerald-600 dark:hover:text-emerald-400 underline rounded px-1 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
                 >
                   Existing user with birthdate PIN? Set a password
                 </button>
@@ -408,7 +419,7 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
           {mode === "login" && migrateMode && (
             <form onSubmit={handleMigratePassword} className="space-y-4">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-emerald-400">
+                <span className="font-medium text-emerald-600 dark:text-emerald-400">
                   Set account password
                 </span>
                 <button
@@ -418,7 +429,7 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                     setError(null);
                     setNotice(null);
                   }}
-                  className="text-zinc-400 hover:text-white inline-flex items-center gap-1 rounded px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
+                  className="text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white inline-flex items-center gap-1 rounded px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" /> Back to Sign in
                 </button>
@@ -443,7 +454,7 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                 max={maxDob}
                 value={migrateBirthdate}
                 onChange={(e) => setMigrateBirthdate(e.target.value)}
-                className="[color-scheme:dark]"
+                className="[color-scheme:light] dark:[color-scheme:dark]"
               />
 
               <Input
@@ -476,8 +487,8 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
           {/* CREATE ACCOUNT STEP 1 */}
           {mode === "register" && registerStep === 1 && (
             <form onSubmit={handleStep1Next} className="space-y-4">
-              <div className="flex items-center justify-between text-xs text-zinc-400">
-                <span className="font-medium text-emerald-400">
+              <div className="flex items-center justify-between text-xs text-zinc-600 dark:text-zinc-400">
+                <span className="font-medium text-emerald-600 dark:text-emerald-400">
                   Step 1 of 2 · Account
                 </span>
                 <span>Phone required</span>
@@ -486,7 +497,7 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
               <div className="space-y-1">
                 <label
                   htmlFor="reg-phone"
-                  className="block text-xs font-medium text-zinc-200"
+                  className="block text-xs font-medium text-zinc-700 dark:text-zinc-200"
                 >
                   Phone number
                 </label>
@@ -511,7 +522,7 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                     value={phoneInput}
                     onChange={(e) => setPhoneInput(e.target.value)}
                     placeholder="9876543210"
-                    className="flex-1 h-10 bg-[#09090b] border border-zinc-800 rounded-xl px-3 text-sm text-zinc-100 placeholder-zinc-400 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:border-emerald-500"
+                    className="flex-1 h-10 bg-white dark:bg-[#09090b] border border-zinc-300 dark:border-zinc-800 rounded-xl px-3 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-500 dark:placeholder-zinc-400 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:border-emerald-500"
                   />
                 </div>
               </div>
@@ -528,7 +539,7 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
               <div className="space-y-1">
                 <label
                   htmlFor="reg-password"
-                  className="block text-xs font-medium text-zinc-200"
+                  className="block text-xs font-medium text-zinc-700 dark:text-zinc-200"
                 >
                   Password
                 </label>
@@ -540,13 +551,13 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="At least 8 characters"
-                    className="w-full h-10 bg-[#09090b] border border-zinc-800 rounded-xl pl-3 pr-10 text-sm text-zinc-100 placeholder-zinc-400 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:border-emerald-500"
+                    className="w-full h-10 bg-white dark:bg-[#09090b] border border-zinc-300 dark:border-zinc-800 rounded-xl pl-3 pr-10 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-500 dark:placeholder-zinc-400 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:border-emerald-500"
                   />
                   <button
                     type="button"
                     onClick={() => setShowRegPassword(!showRegPassword)}
                     aria-label={showRegPassword ? "Hide password" : "Show password"}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-zinc-400 hover:text-zinc-200 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
                   >
                     {showRegPassword ? (
                       <EyeOff className="w-4 h-4" />
@@ -555,7 +566,7 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                     )}
                   </button>
                 </div>
-                <p className="text-xs text-zinc-400">
+                <p className="text-xs text-zinc-600 dark:text-zinc-400">
                   Include at least one letter and one number.
                 </p>
               </div>
@@ -580,13 +591,13 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
           {mode === "register" && registerStep === 2 && (
             <form onSubmit={handleRegister} className="space-y-4">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-emerald-400">
+                <span className="font-medium text-emerald-600 dark:text-emerald-400">
                   Step 2 of 2 · Body metrics
                 </span>
                 <button
                   type="button"
                   onClick={() => setRegisterStep(1)}
-                  className="text-zinc-400 hover:text-white inline-flex items-center gap-1 rounded px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
+                  className="text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white inline-flex items-center gap-1 rounded px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" /> Back
                 </button>
@@ -605,7 +616,7 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                 />
 
                 <div className="space-y-1">
-                  <span className="block text-xs font-medium text-zinc-200">
+                  <span className="block text-xs font-medium text-zinc-700 dark:text-zinc-200">
                     Sex
                   </span>
                   <div className="grid grid-cols-2 gap-2">
@@ -614,8 +625,8 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                       onClick={() => setGender("male")}
                       className={`h-10 rounded-xl border text-xs font-medium transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                         gender === "male"
-                          ? "bg-emerald-500/15 border-emerald-500 text-emerald-300"
-                          : "bg-[#09090b] border-zinc-800 text-zinc-300 hover:text-white"
+                          ? "bg-emerald-50 dark:bg-emerald-500/15 border-emerald-600 dark:border-emerald-500 text-emerald-700 dark:text-emerald-300"
+                          : "bg-white dark:bg-[#09090b] border-zinc-300 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white"
                       }`}
                     >
                       Male
@@ -625,8 +636,8 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                       onClick={() => setGender("female")}
                       className={`h-10 rounded-xl border text-xs font-medium transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                         gender === "female"
-                          ? "bg-emerald-500/15 border-emerald-500 text-emerald-300"
-                          : "bg-[#09090b] border-zinc-800 text-zinc-300 hover:text-white"
+                          ? "bg-emerald-50 dark:bg-emerald-500/15 border-emerald-600 dark:border-emerald-500 text-emerald-700 dark:text-emerald-300"
+                          : "bg-white dark:bg-[#09090b] border-zinc-300 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white"
                       }`}
                     >
                       Female
@@ -645,7 +656,7 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                 value={dateOfBirth}
                 onChange={(e) => setDateOfBirth(e.target.value)}
                 hint="Used to calculate your age for metabolic formulas."
-                className="[color-scheme:dark]"
+                className="[color-scheme:light] dark:[color-scheme:dark]"
               />
 
               <div className="grid grid-cols-3 gap-2">
@@ -718,7 +729,7 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
               </div>
 
               <div className="space-y-1">
-                <span className="block text-xs font-medium text-zinc-200">
+                <span className="block text-xs font-medium text-zinc-700 dark:text-zinc-200">
                   Primary goal
                 </span>
                 <div className="grid grid-cols-4 gap-2">
@@ -729,8 +740,8 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                       onClick={() => setFitnessGoal(g.id)}
                       className={`h-10 px-2 rounded-xl border text-xs font-medium whitespace-nowrap transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                         fitnessGoal === g.id
-                          ? "bg-emerald-500/15 border-emerald-500 text-emerald-300"
-                          : "bg-[#09090b] border-zinc-800 text-zinc-300 hover:text-white"
+                          ? "bg-emerald-50 dark:bg-emerald-500/15 border-emerald-600 dark:border-emerald-500 text-emerald-700 dark:text-emerald-300"
+                          : "bg-white dark:bg-[#09090b] border-zinc-300 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white"
                       }`}
                     >
                       {g.label}
@@ -743,7 +754,7 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                 <button
                   type="button"
                   onClick={() => setShowMeasurements(!showMeasurements)}
-                  className="text-xs text-zinc-300 hover:text-emerald-400 underline rounded px-1 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
+                  className="text-xs text-zinc-700 dark:text-zinc-300 hover:text-emerald-600 dark:hover:text-emerald-400 underline rounded px-1 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
                 >
                   {showMeasurements
                     ? "Hide optional body measurements"
@@ -785,8 +796,8 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
             </form>
           )}
 
-          <div className="pt-4 border-t border-zinc-800 flex items-center gap-2 text-xs text-zinc-400">
-            <ShieldCheck className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+          <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
+            <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
             <span>
               Your profile and progress logs are private to your account across devices.
             </span>

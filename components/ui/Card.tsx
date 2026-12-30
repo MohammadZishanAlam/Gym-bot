@@ -19,7 +19,7 @@ export function Card({
 }: CardProps) {
   return (
     <div
-      className={`bg-zinc-900 border border-zinc-800 rounded-2xl ${PADDING_MAP[padding]} ${className}`}
+      className={`bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-sm dark:shadow-none ${PADDING_MAP[padding]} ${className}`}
     >
       {children}
     </div>
