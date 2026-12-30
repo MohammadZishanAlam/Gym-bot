@@ -14,6 +14,7 @@ export interface CuratedMeal {
   protein: number;
   carbs: number;
   fats: number;
+  fiber: number;
   fitsRemainingBudget: boolean;
 }
 
@@ -24,183 +25,183 @@ interface MealTemplate {
   prepTime: string;
   shareOfCalories: number;
   proteinRatio: number;
-  carbRatio: number;
   fatRatio: number;
+  fiberBase: number;
 }
 
 const MEAL_LIBRARY: Record<DietaryPreference, MealTemplate[]> = {
   non_veg: [
     {
       slot: "Breakfast",
-      name: "Egg White & Whole-Egg Scramble with Rolled Oats",
-      description: "Whole eggs + whites, toasted oats, berries & black coffee",
+      name: "Egg Bhurji + 2 Whole Wheat Rotis",
+      description: "Spiced 2-egg bhurji paired with multigrain chapatis & chai",
       prepTime: "10 min",
       shareOfCalories: 0.25,
       proteinRatio: 0.3,
-      carbRatio: 0.45,
-      fatRatio: 0.25,
+      fatRatio: 0.26,
+      fiberBase: 6.5,
     },
     {
       slot: "Lunch",
-      name: "Grilled Chicken & Quinoa Power Bowl",
-      description: "Herb chicken breast, roasted sweet potato, greens & olive drizzle",
-      prepTime: "15 min",
+      name: "Home Chicken Curry, Steamed Rice & Kachumber",
+      description: "Lean chicken thigh/breast gravy, measured rice & salad",
+      prepTime: "18 min",
       shareOfCalories: 0.35,
       proteinRatio: 0.34,
-      carbRatio: 0.44,
       fatRatio: 0.22,
+      fiberBase: 5.5,
     },
     {
       slot: "Snack",
-      name: "Greek Yogurt, Whey & Almonds",
-      description: "High-protein yogurt whip with slivered almonds",
+      name: "Spiced Chaas + Roasted Chana / Whey",
+      description: "Cooling buttermilk or protein whip with handful of chana",
       prepTime: "3 min",
       shareOfCalories: 0.15,
       proteinRatio: 0.42,
-      carbRatio: 0.28,
-      fatRatio: 0.3,
+      fatRatio: 0.24,
+      fiberBase: 4.0,
     },
     {
       slot: "Dinner",
-      name: "Seared Salmon with Steamed Rice & Greens",
-      description: "Wild salmon fillet, jasmine rice, broccolini & lemon zest",
-      prepTime: "18 min",
+      name: "Tandoori Chicken + Dal & Sauteed Greens",
+      description: "Charred skinless chicken breast, light dal katori & veggies",
+      prepTime: "16 min",
       shareOfCalories: 0.25,
-      proteinRatio: 0.3,
-      carbRatio: 0.42,
-      fatRatio: 0.28,
+      proteinRatio: 0.36,
+      fatRatio: 0.24,
+      fiberBase: 6.0,
     },
   ],
   vegetarian: [
     {
       slot: "Breakfast",
-      name: "Greek Yogurt Protein Oats & Chia",
-      description: "Strained yogurt, oats, chia seeds & sliced banana",
-      prepTime: "5 min",
+      name: "2 Besan Chillas + Fresh Dahi",
+      description: "High-protein gram flour chillas stuffed with paneer/onions",
+      prepTime: "10 min",
       shareOfCalories: 0.25,
       proteinRatio: 0.28,
-      carbRatio: 0.5,
-      fatRatio: 0.22,
+      fatRatio: 0.24,
+      fiberBase: 7.0,
     },
     {
       slot: "Lunch",
-      name: "Paneer Tikka & Brown Rice Bowl",
-      description: "Charred low-fat paneer, spiced chickpeas, salad & rice",
-      prepTime: "15 min",
+      name: "2 Rotis + Dal Tadka + Palak Paneer",
+      description: "Classic balanced North Indian thali portioned for macros",
+      prepTime: "18 min",
       shareOfCalories: 0.35,
-      proteinRatio: 0.32,
-      carbRatio: 0.44,
-      fatRatio: 0.24,
+      proteinRatio: 0.3,
+      fatRatio: 0.25,
+      fiberBase: 9.5,
     },
     {
       slot: "Snack",
-      name: "Whey Shake & Roasted Foxnuts / Walnuts",
-      description: "Fast-digesting protein shake with light crunchy trail mix",
-      prepTime: "2 min",
+      name: "Moong Sprouts Chaat + Roasted Makhana",
+      description: "Lemon-chili sprouted green gram with light dairy/whey",
+      prepTime: "5 min",
       shareOfCalories: 0.15,
-      proteinRatio: 0.44,
-      carbRatio: 0.26,
-      fatRatio: 0.3,
+      proteinRatio: 0.38,
+      fatRatio: 0.2,
+      fiberBase: 5.2,
     },
     {
       slot: "Dinner",
-      name: "Moong Dal & Cottage Cheese Sauté",
-      description: "Yellow lentil protein bowl with sautéed cottage cheese & veggies",
-      prepTime: "18 min",
+      name: "Paneer Bhurji + Sauteed Soya / Roti",
+      description: "Light home-style paneer bhurji & high-fiber vegetable bowl",
+      prepTime: "15 min",
       shareOfCalories: 0.25,
-      proteinRatio: 0.3,
-      carbRatio: 0.46,
-      fatRatio: 0.24,
+      proteinRatio: 0.32,
+      fatRatio: 0.26,
+      fiberBase: 6.0,
     },
   ],
   vegan: [
     {
       slot: "Breakfast",
-      name: "Tofu Bhurji & Multigrain Toast",
-      description: "Crumbled firm tofu with turmeric, spinach & sourdough",
+      name: "Vegetable Poha + Roasted Peanuts & Sprouts",
+      description: "Iron-rich poha topped with sprouted moong & lemon juice",
       prepTime: "10 min",
       shareOfCalories: 0.25,
-      proteinRatio: 0.28,
-      carbRatio: 0.48,
+      proteinRatio: 0.25,
       fatRatio: 0.24,
+      fiberBase: 6.8,
     },
     {
       slot: "Lunch",
-      name: "Tempeh, Edamame & Quinoa Harvest Bowl",
-      description: "Soy-glazed tempeh, steamed edamame, quinoa & tahini",
-      prepTime: "15 min",
+      name: "Rajma Chawal + Cucumber Mint Salad",
+      description: "Red kidney bean curry & steamed rice balanced for amino profile",
+      prepTime: "18 min",
       shareOfCalories: 0.35,
-      proteinRatio: 0.32,
-      carbRatio: 0.44,
-      fatRatio: 0.24,
+      proteinRatio: 0.28,
+      fatRatio: 0.2,
+      fiberBase: 10.2,
     },
     {
       slot: "Snack",
-      name: "Pea-Protein Smoothie & Pumpkin Seeds",
-      description: "Plant protein blended with berries & pepitas",
+      name: "Plant Protein Smoothie + Pumpkin Seeds",
+      description: "Pea-brown rice isolate blended with berries & pepitas",
       prepTime: "3 min",
       shareOfCalories: 0.15,
-      proteinRatio: 0.42,
-      carbRatio: 0.3,
-      fatRatio: 0.28,
+      proteinRatio: 0.44,
+      fatRatio: 0.26,
+      fiberBase: 4.5,
     },
     {
       slot: "Dinner",
-      name: "Red Lentil & Seitan Stir-Fry",
-      description: "High-protein seitan, lentil pasta or rice & wok vegetables",
+      name: "Soya Chunks Matar Curry + 2 Phulkas",
+      description: "Boiled soya chunks simmered in tomato-spice gravy + phulka",
       prepTime: "16 min",
       shareOfCalories: 0.25,
-      proteinRatio: 0.32,
-      carbRatio: 0.46,
-      fatRatio: 0.22,
+      proteinRatio: 0.34,
+      fatRatio: 0.2,
+      fiberBase: 8.5,
     },
   ],
   keto: [
     {
       slot: "Breakfast",
-      name: "Avocado, Pasture Eggs & Cheese Omelette",
-      description: "3-egg omelette, avocado slices & sautéed spinach in butter",
+      name: "3-Egg Masala Omelette with Spinach & Cheese",
+      description: "Whole eggs cooked in ghee with palak & shredded paneer",
       prepTime: "8 min",
       shareOfCalories: 0.25,
-      proteinRatio: 0.26,
-      carbRatio: 0.08,
-      fatRatio: 0.66,
+      proteinRatio: 0.28,
+      fatRatio: 0.65,
+      fiberBase: 2.5,
     },
     {
       slot: "Lunch",
-      name: "Herb Chicken Thighs & Cauliflower Mash",
-      description: "Pan-roasted thighs with garlic butter greens & macadamia",
-      prepTime: "16 min",
+      name: "Tandoori Chicken / Paneer Tikka & Avocado Salad",
+      description: "Grilled protein with olive-lemon greens & cucumber",
+      prepTime: "15 min",
       shareOfCalories: 0.35,
-      proteinRatio: 0.3,
-      carbRatio: 0.08,
-      fatRatio: 0.62,
+      proteinRatio: 0.32,
+      fatRatio: 0.61,
+      fiberBase: 5.5,
     },
     {
       slot: "Snack",
-      name: "Low-Carb Protein Shake & Pecans",
-      description: "Isolate shake with unsweetened almond milk & pecans",
+      name: "Roasted Almonds & Spiced Chaas",
+      description: "Handful of soaked almonds + light salted buttermilk",
       prepTime: "2 min",
       shareOfCalories: 0.15,
-      proteinRatio: 0.36,
-      carbRatio: 0.07,
-      fatRatio: 0.57,
+      proteinRatio: 0.3,
+      fatRatio: 0.62,
+      fiberBase: 3.2,
     },
     {
       slot: "Dinner",
-      name: "Garlic Butter Salmon & Asparagus",
-      description: "Pan-seared salmon, roasted asparagus & olive-herb drizzle",
-      prepTime: "15 min",
+      name: "Palak Paneer / Butter Chicken & Cauliflower Rice",
+      description: "Rich low-carb curry served over grated gobhi rice",
+      prepTime: "16 min",
       shareOfCalories: 0.25,
-      proteinRatio: 0.28,
-      carbRatio: 0.07,
-      fatRatio: 0.65,
+      proteinRatio: 0.3,
+      fatRatio: 0.63,
+      fiberBase: 4.8,
     },
   ],
 };
 
 /**
- * Generates 4 curated meals scaled to the user's calibrated daily calories,
+ * Generates 4 curated Indian meals scaled to the user's calibrated daily calories,
  * dietary preference, and current remaining calorie budget for today.
  */
 export function curateDailyMeals(
@@ -208,12 +209,12 @@ export function curateDailyMeals(
   stats: BiometricStats,
   consumedKcal: number
 ): CuratedMeal[] {
-  const templates = MEAL_LIBRARY[profile.dietaryPreference] || MEAL_LIBRARY.non_veg;
+  const templates =
+    MEAL_LIBRARY[profile.dietaryPreference] || MEAL_LIBRARY.non_veg;
   const remainingKcal = Math.max(0, stats.targetCalories - consumedKcal);
 
   return templates.map((tpl, idx) => {
     const kcal = Math.round(stats.targetCalories * tpl.shareOfCalories);
-    // Bias protein gently toward user's total daily protein target
     const targetShareProtein = Math.round(
       stats.macros.proteinGrams * tpl.shareOfCalories
     );
@@ -235,6 +236,7 @@ export function curateDailyMeals(
       protein,
       carbs,
       fats,
+      fiber: tpl.fiberBase,
       fitsRemainingBudget: remainingKcal >= kcal * 0.8,
     };
   });

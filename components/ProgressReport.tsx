@@ -7,6 +7,12 @@ import {
   UserProfile,
 } from "../types/fitness";
 import { curateDailyMeals, CuratedMeal } from "../lib/curatedMeals";
+import {
+  ALL_INDIAN_FOODS,
+  calculateFoodNutrition,
+  IndianFoodItem,
+  searchIndianFoods,
+} from "../lib/indianFoods";
 import { Card } from "./ui/Card";
 import { Button } from "./ui/Button";
 import {
@@ -22,6 +28,7 @@ import {
   MessageSquare,
   Moon,
   Plus,
+  Search,
   Sparkles,
   Trash2,
   Utensils,
@@ -74,6 +81,7 @@ interface LoggedMeal {
   protein: number;
   carbs: number;
   fats: number;
+  fiber?: number;
 }
 
 const DEFAULT_EXERCISES: WorkoutExerciseItem[] = [
@@ -248,6 +256,15 @@ export default function ProgressReport({
   const [cardioKmInput, setCardioKmInput] = useState("");
   const [loggedMeals, setLoggedMeals] = useState<LoggedMeal[]>([]);
   const [showMealForm, setShowMealForm] = useState(false);
+  const [showFoodFinder, setShowFoodFinder] = useState(true);
+  const [foodQuery, setFoodQuery] = useState("");
+  const [selectedFood, setSelectedFood] = useState<IndianFoodItem>(
+    ALL_INDIAN_FOODS[0]
+  );
+  const [foodGrams, setFoodGrams] = useState(
+    String(ALL_INDIAN_FOODS[0].defaultServingGrams)
+  );
+  const [foodSlot, setFoodSlot] = useState("Lunch");
   const [customSlot, setCustomSlot] = useState("Snack");
   const [customName, setCustomName] = useState("");
   const [customKcal, setCustomKcal] = useState("");
@@ -442,6 +459,40 @@ export default function ProgressReport({
         protein: meal.protein,
         carbs: meal.carbs,
         fats: meal.fats,
+        fiber: meal.fiber,
+      },
+    ]);
+  };
+
+  const foodMatches = useMemo(
+    () => searchIndianFoods(foodQuery, profile.dietaryPreference, 8),
+    [foodQuery, profile.dietaryPreference]
+  );
+
+  const calculatedIndianNutrients = useMemo(
+    () => calculateFoodNutrition(selectedFood, Number(foodGrams) || 100),
+    [selectedFood, foodGrams]
+  );
+
+  const handleSelectIndianFood = (food: IndianFoodItem) => {
+    setSelectedFood(food);
+    setFoodGrams(String(food.defaultServingGrams));
+  };
+
+  const handleLogIndianFood = (e: React.FormEvent) => {
+    e.preventDefault();
+    const calc = calculatedIndianNutrients;
+    saveLoggedMeals([
+      ...loggedMeals,
+      {
+        id: `ifct-${selectedFood.code}-${Date.now()}`,
+        slot: foodSlot,
+        name: `${selectedFood.name} (${calc.grams}g)`,
+        kcal: calc.kcal,
+        protein: calc.protein,
+        carbs: calc.carbs,
+        fats: calc.fats,
+        fiber: calc.fiber,
       },
     ]);
   };
@@ -475,9 +526,15 @@ export default function ProgressReport({
   };
 
   const consumedKcal = loggedMeals.reduce((sum, m) => sum + m.kcal, 0);
-  const consumedProtein = loggedMeals.reduce((sum, m) => sum + m.protein, 0);
-  const consumedCarbs = loggedMeals.reduce((sum, m) => sum + m.carbs, 0);
-  const consumedFats = loggedMeals.reduce((sum, m) => sum + m.fats, 0);
+  const consumedProtein =
+    Math.round(loggedMeals.reduce((sum, m) => sum + m.protein, 0) * 10) / 10;
+  const consumedCarbs =
+    Math.round(loggedMeals.reduce((sum, m) => sum + m.carbs, 0) * 10) / 10;
+  const consumedFats =
+    Math.round(loggedMeals.reduce((sum, m) => sum + m.fats, 0) * 10) / 10;
+  const consumedFiber =
+    Math.round(loggedMeals.reduce((sum, m) => sum + (m.fiber ?? 0), 0) * 10) /
+    10;
 
   const remainingKcal = Math.max(0, stats.targetCalories - consumedKcal);
   const remainingProtein = Math.max(
@@ -1066,27 +1123,176 @@ export default function ProgressReport({
           </div>
         </Card>
 
-        {/* Column 3: Curated Meals for Today & Diet Log */}
+        {/* Column 3: Indian Food Nutrient Calculator, Curated Meals & Diet Log */}
         <Card padding="md" className="flex flex-col justify-between space-y-3">
           <div className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
                   <Utensils className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  Curated Meals &amp; Diet Log
+                  Indian Food Calc &amp; Diet Log
                 </h3>
                 <p className="text-[11px] text-zinc-600 dark:text-zinc-400 tabular-nums mt-0.5">
-                  {remainingKcal} kcal remaining · {remainingProtein}g protein left ({profile.dietaryPreference.replace("_", "-")})
+                  {remainingKcal} kcal left · {Math.round(remainingProtein * 10) / 10}g protein left
                 </p>
               </div>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setShowMealForm(!showMealForm)}
-              >
-                <Plus className="w-3.5 h-3.5" /> Custom
-              </Button>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  variant={showFoodFinder ? "primary" : "secondary"}
+                  size="sm"
+                  onClick={() => setShowFoodFinder(!showFoodFinder)}
+                >
+                  <Search className="w-3 h-3" /> IFCT ({ALL_INDIAN_FOODS.length})
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setShowMealForm(!showMealForm)}
+                >
+                  <Plus className="w-3 h-3" /> Custom
+                </Button>
+              </div>
             </div>
+
+            {showFoodFinder && (
+              <form
+                onSubmit={handleLogIndianFood}
+                className="p-3 rounded-xl bg-zinc-50 dark:bg-[#09090b] border border-emerald-500/30 space-y-2.5"
+              >
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    aria-label="Search Indian foods"
+                    type="text"
+                    value={foodQuery}
+                    onChange={(e) => setFoodQuery(e.target.value)}
+                    placeholder="Search roti, dal, paneer, idli, chawal, chicken..."
+                    className="w-full h-8 bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 rounded-lg pl-8 pr-2.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  />
+                </div>
+
+                {/* Matching foods selector list */}
+                <div className="max-h-28 overflow-y-auto space-y-1 pr-0.5">
+                  {foodMatches.map((food) => {
+                    const active = selectedFood.code === food.code;
+                    return (
+                      <button
+                        key={food.code}
+                        type="button"
+                        onClick={() => handleSelectIndianFood(food)}
+                        className={`w-full px-2 py-1.5 rounded-lg text-left text-[11px] flex items-center justify-between gap-2 transition cursor-pointer ${
+                          active
+                            ? "bg-emerald-500/15 border border-emerald-500/40 text-zinc-900 dark:text-white font-semibold"
+                            : "bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-zinc-400"
+                        }`}
+                      >
+                        <span className="truncate">{food.name}</span>
+                        <span className="flex-shrink-0 tabular-nums text-zinc-500 dark:text-zinc-400">
+                          {food.kcal} kcal · {food.protein}g P/100g
+                        </span>
+                      </button>
+                    );
+                  })}
+                  {foodMatches.length === 0 && (
+                    <p className="text-[11px] text-zinc-500 py-2 text-center">
+                      No matching IFCT / cooked dish found for &ldquo;{foodQuery}&rdquo;.
+                    </p>
+                  )}
+                </div>
+
+                {/* Selected Item Portion Calculator */}
+                <div className="p-2.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-2 tabular-nums">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-zinc-900 dark:text-white truncate">
+                      {selectedFood.name}
+                    </span>
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 flex-shrink-0">
+                      {selectedFood.defaultServingLabel}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {[0.5, 1, 1.5, 2].map((mult) => (
+                      <button
+                        key={mult}
+                        type="button"
+                        onClick={() =>
+                          setFoodGrams(
+                            String(Math.round(selectedFood.defaultServingGrams * mult))
+                          )
+                        }
+                        className="px-2 py-0.5 rounded border border-zinc-300 dark:border-zinc-700 text-[11px] text-zinc-700 dark:text-zinc-300 hover:border-emerald-500 cursor-pointer"
+                      >
+                        {mult}x
+                      </button>
+                    ))}
+                    <div className="flex items-center gap-1 ml-auto">
+                      <input
+                        aria-label="Portion in grams"
+                        type="number"
+                        min={1}
+                        max={2000}
+                        value={foodGrams}
+                        onChange={(e) => setFoodGrams(e.target.value)}
+                        className="w-16 h-7 bg-zinc-50 dark:bg-[#09090b] border border-zinc-300 dark:border-zinc-700 rounded px-2 text-xs text-right tabular-nums"
+                      />
+                      <span className="text-[11px] text-zinc-500">g</span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-4 gap-1 text-center text-[11px] pt-1 border-t border-zinc-200 dark:border-zinc-800">
+                    <div>
+                      <strong className="text-zinc-900 dark:text-white block">
+                        {calculatedIndianNutrients.kcal}
+                      </strong>
+                      <span className="text-zinc-500">kcal</span>
+                    </div>
+                    <div>
+                      <strong className="text-rose-600 dark:text-rose-400 block">
+                        {calculatedIndianNutrients.protein}g
+                      </strong>
+                      <span className="text-zinc-500">Protein</span>
+                    </div>
+                    <div>
+                      <strong className="text-amber-600 dark:text-amber-400 block">
+                        {calculatedIndianNutrients.carbs}g
+                      </strong>
+                      <span className="text-zinc-500">Carbs</span>
+                    </div>
+                    <div>
+                      <strong className="text-cyan-600 dark:text-cyan-400 block">
+                        {calculatedIndianNutrients.fats}g
+                      </strong>
+                      <span className="text-zinc-500">Fats</span>
+                    </div>
+                  </div>
+
+                  <div className="text-[10px] text-zinc-600 dark:text-zinc-400 flex flex-wrap justify-between gap-1 pt-0.5">
+                    <span>Fiber: {calculatedIndianNutrients.fiber}g</span>
+                    <span>Ca: {calculatedIndianNutrients.calciumMg}mg</span>
+                    <span>Iron: {calculatedIndianNutrients.ironMg}mg</span>
+                    <span>Vit C: {calculatedIndianNutrients.vitCMg}mg</span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <select
+                    aria-label="Meal slot for Indian food"
+                    value={foodSlot}
+                    onChange={(e) => setFoodSlot(e.target.value)}
+                    className="h-8 bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 rounded-lg px-2 text-xs"
+                  >
+                    <option value="Breakfast">Breakfast</option>
+                    <option value="Lunch">Lunch</option>
+                    <option value="Snack">Snack</option>
+                    <option value="Dinner">Dinner</option>
+                  </select>
+                  <Button type="submit" variant="primary" size="sm" className="flex-1">
+                    <Plus className="w-3.5 h-3.5" /> Log to {foodSlot}
+                  </Button>
+                </div>
+              </form>
+            )}
 
             {showMealForm && (
               <form
@@ -1214,8 +1420,8 @@ export default function ProgressReport({
           </div>
 
           <div className="pt-2 border-t border-zinc-200 dark:border-zinc-800 text-xs text-zinc-600 dark:text-zinc-400 tabular-nums">
-            Total logged today: {consumedKcal} / {stats.targetCalories} kcal ·{" "}
-            {consumedProtein}g / {stats.macros.proteinGrams}g protein
+            Today: {consumedKcal} / {stats.targetCalories} kcal ·{" "}
+            {consumedProtein}g P · {consumedFiber}g fiber
           </div>
         </Card>
       </div>
