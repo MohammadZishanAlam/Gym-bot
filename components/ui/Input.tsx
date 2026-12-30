@@ -56,7 +56,7 @@ export function Select({
       )}
       <select
         id={id}
-        className={`${CONTROL_BASE} cursor-pointer ${className}`}
+        className={`${CONTROL_BASE} py-0 leading-normal cursor-pointer truncate ${className}`}
         {...props}
       >
         {children}

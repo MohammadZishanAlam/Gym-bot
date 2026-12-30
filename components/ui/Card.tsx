@@ -3,10 +3,11 @@ import type { ReactNode } from "react";
 interface CardProps {
   children: ReactNode;
   className?: string;
-  padding?: "sm" | "md" | "lg";
+  padding?: "none" | "sm" | "md" | "lg";
 }
 
 const PADDING_MAP = {
+  none: "",
   sm: "p-4",
   md: "p-6",
   lg: "p-8",

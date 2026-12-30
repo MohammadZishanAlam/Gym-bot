@@ -8,9 +8,13 @@ import {
   Activity,
   Bot,
   Calendar,
+  Check,
+  Copy,
+  Droplet,
   Dumbbell,
   Flame,
   Send,
+  Sparkles,
   Trash2,
   User,
   Utensils,
@@ -26,8 +30,15 @@ interface CoachViewProps {
   onClearChat: () => Promise<void>;
 }
 
-function renderFormattedText(content: string) {
-  return content.split(/(\*\*[^*]+\*\*)/g).map((part, idx) => {
+const GOAL_PHASE_LABELS: Record<UserProfile["fitnessGoal"], string> = {
+  fat_loss: "Fat Loss Phase",
+  muscle_gain: "Muscle Gain Phase",
+  maintenance: "Maintenance Phase",
+  endurance: "Endurance Phase",
+};
+
+function renderInlineBold(line: string) {
+  return line.split(/(\*\*[^*]+\*\*)/g).map((part, idx) => {
     if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
       return (
         <strong key={idx} className="font-semibold">
@@ -37,6 +48,44 @@ function renderFormattedText(content: string) {
     }
     return <Fragment key={idx}>{part}</Fragment>;
   });
+}
+
+function renderFormattedMessage(content: string) {
+  const lines = content.split("\n");
+  return (
+    <div className="space-y-1.5">
+      {lines.map((rawLine, idx) => {
+        const line = rawLine.trim();
+        if (!line) return <div key={idx} className="h-1" />;
+
+        if (line.startsWith("### ") || line.startsWith("## ")) {
+          const clean = line.replace(/^#{2,3}\s+/, "");
+          return (
+            <div
+              key={idx}
+              className="font-semibold text-zinc-900 dark:text-white pt-1"
+            >
+              {renderInlineBold(clean)}
+            </div>
+          );
+        }
+
+        if (/^[-*]\s+/.test(line)) {
+          const clean = line.replace(/^[-*]\s+/, "");
+          return (
+            <div
+              key={idx}
+              className="flex items-start gap-2 pl-2 border-l-2 border-emerald-500/50 py-0.5"
+            >
+              <span>{renderInlineBold(clean)}</span>
+            </div>
+          );
+        }
+
+        return <p key={idx}>{renderInlineBold(rawLine)}</p>;
+      })}
+    </div>
+  );
 }
 
 export default function CoachView({
@@ -51,27 +100,29 @@ export default function CoachView({
   const [input, setInput] = useState("");
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, loading]);
 
+  // Concise chips so all 3 fit cleanly without horizontal clipping
   const suggestedQuestions = [
-    "Build a 4-day workout split for my goal",
-    `Plan meals for ${stats.targetCalories} kcal and ${stats.macros.proteinGrams}g protein`,
-    "How should I adjust my routine this week?",
+    "Build a 4-day training split",
+    `Suggest a ${stats.targetCalories} kcal meal plan`,
+    "Review my weekly progress",
   ];
 
   const topicPresets = [
     {
-      label: "4-Day Push / Pull / Legs Split",
-      prompt: `Build a 4-day Push/Pull/Legs or Upper/Lower split tailored to my ${profile.fitnessGoal} goal at ${profile.weightKg} kg.`,
+      label: "4-Day Push/Pull/Legs Split",
+      prompt: `Build a structured 4-day Push/Pull/Legs split tailored to my ${profile.fitnessGoal} goal at ${profile.weightKg} kg and ${stats.targetCalories} kcal.`,
       icon: Dumbbell,
     },
     {
       label: `Custom Meal Plan (${stats.targetCalories} kcal)`,
-      prompt: `Design a full-day meal plan hitting ${stats.targetCalories} kcal and ${stats.macros.proteinGrams}g protein for a ${profile.dietaryPreference} diet.`,
+      prompt: `Design a realistic 1-day meal plan hitting ${stats.targetCalories} kcal and ${stats.macros.proteinGrams}g protein for a ${profile.dietaryPreference} diet.`,
       icon: Utensils,
     },
     {
@@ -82,6 +133,11 @@ export default function CoachView({
     {
       label: "Recovery & Hydration Guide",
       prompt: `Give me practical sleep, recovery, and hydration tips for ${stats.waterLiters} L/day and ${profile.activityLevel} training.`,
+      icon: Droplet,
+    },
+    {
+      label: "HIIT & Cardio Recommendations",
+      prompt: `Recommend safe HIIT or Zone 2 cardio sessions that complement my ${profile.fitnessGoal} plan.`,
       icon: Flame,
     },
   ];
@@ -105,121 +161,138 @@ export default function CoachView({
     }
   };
 
+  const handleCopy = async (idx: number, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedIdx(idx);
+      setTimeout(() => setCopiedIdx(null), 1800);
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
+
   const energyDelta = stats.targetCalories - stats.tdee;
+  const weightDeltaToGoal =
+    Math.round((profile.targetWeightKg - profile.weightKg) * 10) / 10;
 
   return (
-    <div className="h-full max-w-5xl mx-auto w-full px-4 sm:px-6 pt-4 grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-4 overflow-hidden">
-      {/* Desktop Coaching Sidebar */}
-      <aside className="hidden lg:flex flex-col gap-4 pb-4 overflow-y-auto">
-        <Card padding="sm" className="space-y-2 tabular-nums">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-zinc-900 dark:text-white">
-              {profile.name}
-            </span>
-            <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-              Active profile
-            </span>
-          </div>
-          <p className="text-xs text-zinc-600 dark:text-zinc-400">
-            {profile.age} yrs · {profile.heightCm} cm · {profile.weightKg} kg →{" "}
-            {profile.targetWeightKg} kg
-          </p>
-          <div className="pt-2 border-t border-zinc-200 dark:border-zinc-800 grid grid-cols-2 gap-2 text-xs">
-            <div>
-              <span className="text-zinc-600 dark:text-zinc-400 block">
-                Target
-              </span>
-              <span className="font-semibold text-zinc-900 dark:text-white">
-                {stats.targetCalories} kcal
-              </span>
-            </div>
-            <div>
-              <span className="text-zinc-600 dark:text-zinc-400 block">
-                Protein
-              </span>
-              <span className="font-semibold text-zinc-900 dark:text-white">
-                {stats.macros.proteinGrams} g
+    <div className="h-full max-w-7xl mx-auto w-full px-4 sm:px-6 pt-4 pb-20 md:pb-4 grid grid-cols-1 lg:grid-cols-[310px_1fr] gap-4 overflow-hidden">
+      {/* Desktop Coaching Sidebar matching AI Coach mockup */}
+      <aside className="hidden lg:flex flex-col h-full overflow-hidden">
+        <Card padding="md" className="h-full flex flex-col gap-4 overflow-y-auto">
+          <div className="space-y-1">
+            <h2 className="text-base font-bold text-zinc-900 dark:text-white flex items-center gap-1.5">
+              <span>Gymbot AI Coach</span>
+              <Sparkles className="w-4 h-4 text-amber-500" />
+            </h2>
+            <div className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
+              <span>
+                Online · Active {GOAL_PHASE_LABELS[profile.fitnessGoal]}
               </span>
             </div>
           </div>
-        </Card>
 
-        <Card padding="sm" className="space-y-2">
-          <h3 className="text-xs font-semibold text-zinc-900 dark:text-white">
-            Coaching topics
-          </h3>
-          <div className="space-y-1.5">
-            {topicPresets.map((preset) => {
-              const Icon = preset.icon;
-              return (
-                <button
-                  key={preset.label}
-                  type="button"
-                  disabled={loading}
-                  onClick={() => onSendMessage(preset.prompt)}
-                  className="w-full p-2.5 rounded-xl bg-zinc-50 dark:bg-[#09090b] hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-left text-xs text-zinc-800 dark:text-zinc-200 flex items-center gap-2 transition cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                >
-                  <Icon className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
-                  <span className="truncate">{preset.label}</span>
-                </button>
-              );
-            })}
+          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#09090b] border border-zinc-200 dark:border-zinc-800 space-y-1.5 text-xs tabular-nums">
+            <div className="font-semibold text-zinc-900 dark:text-white">
+              {profile.name} · {profile.age} yrs · {profile.heightCm} cm
+            </div>
+            <div className="text-zinc-700 dark:text-zinc-300">
+              Current: {profile.weightKg} kg → Target: {profile.targetWeightKg}{" "}
+              kg ({weightDeltaToGoal >= 0 ? `+${weightDeltaToGoal}` : weightDeltaToGoal}{" "}
+              kg)
+            </div>
+            <div className="text-zinc-600 dark:text-zinc-400">
+              {stats.bodyFatPct}% Body Fat · BMI {stats.bmi}
+            </div>
+            <div className="pt-1.5 border-t border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 font-medium">
+              Daily Target: {stats.targetCalories} kcal ·{" "}
+              {stats.macros.proteinGrams}g Protein
+            </div>
           </div>
-        </Card>
 
-        <Card padding="sm" className="space-y-2 tabular-nums">
-          <h3 className="text-xs font-semibold text-zinc-900 dark:text-white">
-            Insights
-          </h3>
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="p-2.5 rounded-xl bg-zinc-50 dark:bg-[#09090b] border border-zinc-200 dark:border-zinc-800">
-              <span className="text-zinc-600 dark:text-zinc-400 block">
-                Daily balance
+          <div className="space-y-2">
+            <h3 className="text-xs font-semibold text-zinc-900 dark:text-white">
+              Coach Specialized Topics
+            </h3>
+            <div className="space-y-1.5">
+              {topicPresets.map((preset) => {
+                const Icon = preset.icon;
+                return (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    disabled={loading}
+                    onClick={() => onSendMessage(preset.prompt)}
+                    className="w-full p-2.5 rounded-xl bg-zinc-50 dark:bg-[#09090b] hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 hover:border-emerald-400 dark:hover:border-emerald-500/40 text-left text-xs text-zinc-800 dark:text-zinc-200 flex items-center gap-2.5 transition cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  >
+                    <Icon className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
+                    <span className="truncate font-medium">{preset.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-2 mt-auto pt-2 border-t border-zinc-200 dark:border-zinc-800 tabular-nums">
+            <h3 className="text-xs font-semibold text-zinc-900 dark:text-white">
+              Coaching Insights
+            </h3>
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="p-2.5 rounded-xl bg-zinc-50 dark:bg-[#09090b] border border-zinc-200 dark:border-zinc-800">
+                <span className="text-zinc-600 dark:text-zinc-400 block text-[11px]">
+                  Daily Balance
+                </span>
+                <span className="font-semibold text-zinc-900 dark:text-white mt-0.5 block">
+                  {energyDelta > 0 ? `+${energyDelta}` : energyDelta} kcal/day
+                </span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-zinc-50 dark:bg-[#09090b] border border-zinc-200 dark:border-zinc-800">
+                <span className="text-zinc-600 dark:text-zinc-400 block text-[11px]">
+                  Protein Goal
+                </span>
+                <span className="font-semibold text-zinc-900 dark:text-white mt-0.5 block">
+                  {stats.macros.proteinGrams} g/day
+                </span>
+              </div>
+            </div>
+            <div className="p-2.5 rounded-xl bg-zinc-50 dark:bg-[#09090b] border border-zinc-200 dark:border-zinc-800 text-xs">
+              <span className="text-zinc-600 dark:text-zinc-400 block text-[11px]">
+                Recent Milestone
               </span>
               <span className="font-semibold text-zinc-900 dark:text-white mt-0.5 block">
-                {energyDelta > 0 ? `+${energyDelta}` : energyDelta} kcal
-              </span>
-            </div>
-            <div className="p-2.5 rounded-xl bg-zinc-50 dark:bg-[#09090b] border border-zinc-200 dark:border-zinc-800">
-              <span className="text-zinc-600 dark:text-zinc-400 block">
-                Streak
-              </span>
-              <span className="font-semibold text-zinc-900 dark:text-white mt-0.5 block">
-                {streakDays} {streakDays === 1 ? "day" : "days"}
+                {streakDays > 0
+                  ? `${streakDays}-day check-in streak!`
+                  : "Log today's check-in to start a streak"}
               </span>
             </div>
           </div>
         </Card>
       </aside>
 
-      {/* Main Chat Pane */}
-      <div className="flex flex-col h-full overflow-hidden">
-        {/* Context & Clear Bar */}
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums flex-shrink-0 shadow-sm dark:shadow-none">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-zinc-700 dark:text-zinc-300">
-            <span className="text-emerald-600 dark:text-emerald-400 font-medium">
-              Context:
-            </span>
-            <span>{profile.name}</span>
-            <span className="text-zinc-400">·</span>
-            <span>{profile.weightKg} kg</span>
-            <span className="text-zinc-400">·</span>
-            <span>Body fat {stats.bodyFatPct}%</span>
-            <span className="text-zinc-400">·</span>
-            <span>Target {stats.targetCalories} kcal</span>
-            <span className="text-zinc-400">·</span>
-            <span>Protein {stats.macros.proteinGrams} g</span>
+      {/* Main Chat Container Card matching AI Coach mockup */}
+      <Card padding="none" className="flex flex-col h-full overflow-hidden">
+        {/* Chat Header */}
+        <div className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums flex-shrink-0">
+          <div>
+            <div className="text-sm font-semibold text-zinc-900 dark:text-white">
+              Chatting with Gymbot Coach
+            </div>
+            <div className="text-xs text-zinc-600 dark:text-zinc-400">
+              Context: {GOAL_PHASE_LABELS[profile.fitnessGoal]} ·{" "}
+              {stats.targetCalories} kcal target · {profile.weightKg} kg
+            </div>
           </div>
 
           <div className="flex items-center gap-2">
             {!confirmClear ? (
               <Button
-                variant="ghost"
+                variant="secondary"
                 size="sm"
                 onClick={() => setConfirmClear(true)}
                 aria-label="Clear chat history"
               >
-                <Trash2 className="w-3.5 h-3.5" /> Clear
+                <Trash2 className="w-3.5 h-3.5" /> Clear chat
               </Button>
             ) : (
               <div className="flex items-center gap-2">
@@ -248,7 +321,7 @@ export default function CoachView({
         </div>
 
         {/* Scrollable Messages */}
-        <div className="flex-1 overflow-y-auto py-4 space-y-4">
+        <div className="flex-1 overflow-y-auto p-4 space-y-4">
           {messages.map((m, i) => (
             <div
               key={m.id || i}
@@ -257,21 +330,41 @@ export default function CoachView({
               }`}
             >
               {m.role === "assistant" && (
-                <div className="w-8 h-8 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center flex-shrink-0 text-emerald-600 dark:text-emerald-400 shadow-sm dark:shadow-none">
+                <div className="w-8 h-8 rounded-full bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 flex items-center justify-center flex-shrink-0 text-emerald-600 dark:text-emerald-400">
                   <Bot className="w-4 h-4" />
                 </div>
               )}
               <div
-                className={`px-4 py-3 rounded-2xl max-w-[85%] text-sm whitespace-pre-wrap leading-relaxed ${
+                className={`px-4 py-3 rounded-2xl max-w-[85%] text-sm leading-relaxed space-y-2 ${
                   m.role === "user"
                     ? "bg-emerald-600 text-white rounded-br-sm"
-                    : "bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-100 rounded-bl-sm shadow-sm dark:shadow-none"
+                    : "bg-zinc-50 dark:bg-[#09090b] border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-100 rounded-bl-sm"
                 }`}
               >
-                {renderFormattedText(m.content)}
+                {renderFormattedMessage(m.content)}
+
+                {m.role === "assistant" && i > 0 && (
+                  <div className="pt-2 border-t border-zinc-200 dark:border-zinc-800 flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleCopy(i, m.content)}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-emerald-400 transition cursor-pointer"
+                    >
+                      {copiedIdx === i ? (
+                        <>
+                          <Check className="w-3 h-3 text-emerald-500" /> Copied
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3 h-3" /> Copy response
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )}
               </div>
               {m.role === "user" && (
-                <div className="w-8 h-8 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center flex-shrink-0 text-zinc-700 dark:text-zinc-300 shadow-sm dark:shadow-none">
+                <div className="w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center flex-shrink-0 text-zinc-700 dark:text-zinc-300">
                   <User className="w-4 h-4" />
                 </div>
               )}
@@ -280,7 +373,7 @@ export default function CoachView({
 
           {loading && (
             <div className="flex gap-3 items-center text-zinc-600 dark:text-zinc-300 text-xs">
-              <div className="w-8 h-8 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
+              <div className="w-8 h-8 rounded-full bg-zinc-50 dark:bg-[#09090b] border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
                 <Activity className="w-4 h-4 animate-spin" />
               </div>
               <span>Thinking...</span>
@@ -290,10 +383,10 @@ export default function CoachView({
           <div ref={messagesEndRef} />
         </div>
 
-        {/* Fixed Bottom Area: 3 Suggested Chips + Input */}
-        <div className="flex-shrink-0 pt-2 pb-20 md:pb-4 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#09090b] space-y-2">
+        {/* Fixed Bottom Area: 3 Suggested Chips (wrap cleanly) + Input */}
+        <div className="flex-shrink-0 p-3 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-[#09090b]/70 space-y-2.5">
           <div
-            className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+            className="flex flex-wrap gap-2"
             aria-label="Suggested questions"
           >
             {suggestedQuestions.map((q) => (
@@ -302,7 +395,7 @@ export default function CoachView({
                 type="button"
                 disabled={loading}
                 onClick={() => onSendMessage(q)}
-                className="h-8 px-3 rounded-full bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-300 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-700 text-xs text-zinc-800 dark:text-zinc-200 whitespace-nowrap transition cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                className="h-8 px-3 rounded-full bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-300 dark:border-zinc-800 hover:border-emerald-400 dark:hover:border-emerald-500/40 text-xs text-zinc-800 dark:text-zinc-200 whitespace-nowrap transition cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
                 {q}
               </button>
@@ -315,7 +408,7 @@ export default function CoachView({
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={`Ask about workouts, meals (${stats.targetCalories} kcal), or progress...`}
+              placeholder={`Message Gymbot AI Coach... ask anything about training, meals (${stats.targetCalories} kcal), or check-ins`}
               className="flex-1 h-10 bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 rounded-xl px-3 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-500 dark:placeholder-zinc-400 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:border-emerald-500"
             />
             <Button
@@ -325,11 +418,12 @@ export default function CoachView({
               disabled={loading || !input.trim()}
               aria-label="Send message"
             >
+              <span className="hidden sm:inline">Send</span>
               <Send className="w-4 h-4" />
             </Button>
           </form>
         </div>
-      </div>
+      </Card>
     </div>
   );
 }

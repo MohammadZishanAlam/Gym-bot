@@ -65,7 +65,7 @@ export default function AccountView({
   };
 
   return (
-    <div className="space-y-6 max-w-5xl mx-auto w-full pb-4">
+    <div className="space-y-6 max-w-7xl mx-auto w-full pb-4">
       {/* Account Summary */}
       <Card padding="md">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">

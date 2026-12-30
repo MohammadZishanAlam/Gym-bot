@@ -707,9 +707,9 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                   }
                 >
                   <option value="sedentary">Sedentary</option>
-                  <option value="light">Light (1-3 days/wk)</option>
-                  <option value="moderate">Moderate (3-5 days/wk)</option>
-                  <option value="active">Very active (6-7 days/wk)</option>
+                  <option value="light">Light (1-3d/wk)</option>
+                  <option value="moderate">Moderate (3-5d/wk)</option>
+                  <option value="active">Very active (6-7d/wk)</option>
                   <option value="very_active">Athlete (2x/day)</option>
                 </Select>
 

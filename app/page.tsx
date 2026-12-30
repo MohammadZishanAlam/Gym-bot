@@ -45,7 +45,7 @@ const NAV_TABS: TabOption<ActiveTab>[] = [
   },
   {
     id: "chat",
-    label: "Coach",
+    label: "AI Coach",
     icon: <MessageSquare className="w-3.5 h-3.5" />,
   },
   {
@@ -79,6 +79,7 @@ export default function Home() {
   const [session, setSession] = useState<UserSessionPayload | null>(null);
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [activeTab, setActiveTab] = useState<ActiveTab>("dashboard");
+  const [openLogFormOnReport, setOpenLogFormOnReport] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [chatLoading, setChatLoading] = useState(false);
 
@@ -178,11 +179,11 @@ export default function Home() {
     setSession(data as UserSessionPayload);
   };
 
-  const handleQuickWeightUpdate = async (newWeightKg: number) => {
+  const handleQuickWeightUpdate = async (newWeightKg: number, note?: string) => {
     await handleLogCheckIn({
       weightKg: newWeightKg,
       workoutDone: false,
-      notes: "Quick weight update",
+      notes: note?.trim() || "Quick weight update",
     });
   };
 
@@ -422,9 +423,9 @@ export default function Home() {
 
   return (
     <div className="flex flex-col h-screen bg-zinc-50 dark:bg-[#09090b] text-zinc-900 dark:text-zinc-100">
-      {/* Top Bar — non-clipping flex layout matching max-w-5xl */}
+      {/* Top Bar — non-clipping flex layout matching max-w-7xl */}
       <header className="h-14 border-b border-zinc-200 dark:border-zinc-800 bg-white/95 dark:bg-zinc-950/95 backdrop-blur sticky top-0 z-30 print:hidden flex-shrink-0">
-        <div className="max-w-5xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
+        <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2.5 flex-shrink-0">
             <div className="w-8 h-8 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
               <Dumbbell className="w-4 h-4" />
@@ -439,22 +440,21 @@ export default function Home() {
             <Tabs
               options={NAV_TABS}
               value={activeTab}
-              onChange={setActiveTab}
+              variant="pill"
+              onChange={(nextTab) => {
+                if (nextTab !== "report") setOpenLogFormOnReport(false);
+                setActiveTab(nextTab);
+              }}
               ariaLabel="Primary navigation"
             />
           </div>
 
-          {/* Streak + User Chip + Theme Toggle + Logout */}
+          {/* User Chip + Streak + Theme Toggle + Logout */}
           <div className="flex items-center gap-2 min-w-0">
-            <span className="hidden lg:inline-flex items-center gap-1 px-2.5 h-8 rounded-full bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-medium tabular-nums flex-shrink-0">
-              <Flame className="w-3.5 h-3.5" />
-              {streakDays}d streak
-            </span>
-
             <button
               type="button"
               onClick={() => setIsEditModalOpen(true)}
-              className="flex items-center gap-2 pl-1.5 pr-2.5 h-8 bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 rounded-full border border-zinc-200 dark:border-zinc-800 transition text-xs cursor-pointer min-w-0 max-w-[140px] sm:max-w-[200px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className="flex items-center gap-2 pl-1.5 pr-2.5 h-8 bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 rounded-full border border-zinc-200 dark:border-zinc-800 transition text-xs cursor-pointer min-w-0 max-w-[140px] sm:max-w-[210px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               <div className="w-5 h-5 rounded-full bg-emerald-600 flex items-center justify-center text-white text-[11px] font-semibold flex-shrink-0">
                 {profile.name.charAt(0).toUpperCase()}
@@ -463,9 +463,14 @@ export default function Home() {
                 {profile.name}
               </span>
               <span className="hidden sm:inline text-zinc-600 dark:text-zinc-400 text-xs tabular-nums flex-shrink-0">
-                {profile.weightKg} kg
+                · {profile.weightKg} kg
               </span>
             </button>
+
+            <span className="hidden lg:inline-flex items-center gap-1.5 px-2.5 h-8 rounded-full bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-medium tabular-nums flex-shrink-0">
+              <Flame className="w-3.5 h-3.5" />
+              Streak: {streakDays} {streakDays === 1 ? "Day" : "Days"}
+            </span>
 
             <ThemeToggle />
 
@@ -485,25 +490,30 @@ export default function Home() {
       {/* Main Content */}
       <main className="flex-1 overflow-hidden relative">
         {activeTab === "dashboard" && (
-          <div className="h-full overflow-y-auto px-4 sm:px-6 pt-6 pb-24 md:pb-8">
+          <div className="h-full overflow-y-auto px-4 sm:px-6 pt-5 pb-24 md:pb-8">
             <FitnessDashboard
               profile={profile}
               stats={stats}
               onEditProfile={() => setIsEditModalOpen(true)}
               onQuickWeightUpdate={handleQuickWeightUpdate}
               onAskAI={handleAskAIFromDashboard}
-              onOpenReport={() => setActiveTab("report")}
+              onOpenReport={(openForm?: boolean) => {
+                setOpenLogFormOnReport(Boolean(openForm));
+                setActiveTab("report");
+              }}
             />
           </div>
         )}
 
         {activeTab === "report" && (
-          <div className="h-full overflow-y-auto px-4 sm:px-6 pt-6 pb-24 md:pb-8">
+          <div className="h-full overflow-y-auto px-4 sm:px-6 pt-5 pb-24 md:pb-8">
             <ProgressReport
               profile={profile}
               stats={stats}
               entries={progressLogs}
               summary={progressSummary}
+              streakDays={streakDays}
+              initialOpenLogForm={openLogFormOnReport}
               onLogCheckIn={handleLogCheckIn}
               onDeleteEntry={handleDeleteEntry}
               onAskAIProgress={handleAskAIProgressReview}
