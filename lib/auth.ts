@@ -4,9 +4,11 @@ import { cookies } from "next/headers";
 export const SESSION_COOKIE_NAME = "gymbot_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 days
 
-// Sliding window login rate-limiter (per identifier on warm serverless instances)
-const LOGIN_WINDOW_MS = 15 * 60 * 1000;
-const MAX_LOGIN_ATTEMPTS = 8;
+export const MAX_AUTH_ATTEMPTS = 5;
+export const LOCKOUT_MINUTES = 15;
+
+// Sliding window fallback for unknown identifiers on warm serverless instances
+const LOGIN_WINDOW_MS = LOCKOUT_MINUTES * 60 * 1000;
 const loginAttempts = new Map<string, { count: number; resetAt: number }>();
 
 export class AuthConfigError extends Error {
@@ -30,21 +32,18 @@ function getSessionSecret(): string {
 }
 
 /**
- * Hashes a normalized YYYY-MM-DD birthdate PIN using salted scrypt.
+ * Hashes a secret (password or legacy birthdate PIN) using salted scrypt.
  */
-export function hashBirthdatePin(normalizedDob: string): string {
+export function hashSecret(secret: string): string {
   const salt = crypto.randomBytes(16).toString("hex");
-  const derived = crypto.scryptSync(normalizedDob, salt, 64).toString("hex");
+  const derived = crypto.scryptSync(secret, salt, 64).toString("hex");
   return `${salt}:${derived}`;
 }
 
 /**
- * Verifies a normalized YYYY-MM-DD birthdate PIN in constant time.
+ * Verifies a secret against a stored salt:hash string in constant time.
  */
-export function verifyBirthdatePin(
-  normalizedDob: string,
-  storedHash: string
-): boolean {
+export function verifySecret(secret: string, storedHash: string): boolean {
   const parts = storedHash.split(":");
   if (parts.length !== 2) return false;
   const [salt, keyHex] = parts;
@@ -52,7 +51,7 @@ export function verifyBirthdatePin(
 
   try {
     const keyBuf = Buffer.from(keyHex, "hex");
-    const derivedBuf = crypto.scryptSync(normalizedDob, salt, 64);
+    const derivedBuf = crypto.scryptSync(secret, salt, 64);
     if (keyBuf.length !== derivedBuf.length) return false;
     return crypto.timingSafeEqual(keyBuf, derivedBuf);
   } catch {
@@ -146,7 +145,7 @@ export function checkLoginRateLimit(key: string): {
     return { allowed: true };
   }
 
-  if (record.count >= MAX_LOGIN_ATTEMPTS) {
+  if (record.count >= MAX_AUTH_ATTEMPTS) {
     return {
       allowed: false,
       retryAfterSeconds: Math.ceil((record.resetAt - now) / 1000),

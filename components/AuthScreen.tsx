@@ -8,11 +8,17 @@ import {
   Gender,
   UserSessionPayload,
 } from "../types/fitness";
+import { Card } from "./ui/Card";
+import { Button } from "./ui/Button";
+import { Input, Select } from "./ui/Input";
+import { Tabs } from "./ui/Tabs";
 import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Dumbbell,
+  Eye,
+  EyeOff,
   ShieldCheck,
 } from "lucide-react";
 
@@ -51,25 +57,42 @@ const GOALS: { id: FitnessGoal; label: string }[] = [
   { id: "endurance", label: "Endurance" },
 ];
 
+const MODE_TABS = [
+  { id: "login" as const, label: "Sign in" },
+  { id: "register" as const, label: "Create account" },
+];
+
 export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   const [mode, setMode] = useState<"login" | "register">("login");
   const [registerStep, setRegisterStep] = useState<1 | 2>(1);
+  const [migrateMode, setMigrateMode] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [health, setHealth] = useState<HealthStatus | null>(null);
 
   // Sign in state
   const [loginIdentifier, setLoginIdentifier] = useState("");
-  const [loginBirthdate, setLoginBirthdate] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
+
+  // Legacy migration state
+  const [migratePhone, setMigratePhone] = useState("");
+  const [migrateBirthdate, setMigrateBirthdate] = useState("");
+  const [migrateNewPassword, setMigrateNewPassword] = useState("");
+  const [migrateConfirmPassword, setMigrateConfirmPassword] = useState("");
 
   // Registration step 1
   const [countryCode, setCountryCode] = useState("+91");
   const [phoneInput, setPhoneInput] = useState("");
   const [username, setUsername] = useState("");
-  const [dateOfBirth, setDateOfBirth] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showRegPassword, setShowRegPassword] = useState(false);
 
   // Registration step 2
   const [name, setName] = useState("");
+  const [dateOfBirth, setDateOfBirth] = useState("");
   const [gender, setGender] = useState<Gender>("male");
   const [heightCm, setHeightCm] = useState("175");
   const [weightKg, setWeightKg] = useState("72");
@@ -97,9 +120,18 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
     return `${countryCode}${clean.replace(/\D/g, "")}`;
   };
 
+  const handleModeChange = (nextMode: "login" | "register") => {
+    setMode(nextMode);
+    setMigrateMode(false);
+    setRegisterStep(1);
+    setError(null);
+    setNotice(null);
+  };
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setNotice(null);
     setLoading(true);
 
     try {
@@ -108,17 +140,59 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           identifier: loginIdentifier.trim(),
-          birthdate: loginBirthdate,
+          password: loginPassword,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
+        if (data.code === "PASSWORD_MIGRATION_REQUIRED") {
+          setMigratePhone(loginIdentifier.trim());
+          setMigrateMode(true);
+          setNotice(
+            "Your account still uses a birthdate PIN. Verify your birthdate below to set a password."
+          );
+          return;
+        }
         setError(data.error || "Sign in failed.");
         return;
       }
       onAuthenticated(data as UserSessionPayload);
     } catch {
       setError("Network error while signing in. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleMigratePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+
+    if (migrateNewPassword !== migrateConfirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await fetch("/api/auth/migrate-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          phoneNumber: migratePhone.trim(),
+          birthdate: migrateBirthdate,
+          newPassword: migrateNewPassword,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Unable to set password.");
+        return;
+      }
+      onAuthenticated(data as UserSessionPayload);
+    } catch {
+      setError("Network error while setting password. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -141,8 +215,15 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
       return;
     }
 
-    if (!dateOfBirth) {
-      setError("Enter your birthdate.");
+    if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+      setError(
+        "Password must be at least 8 characters with at least one letter and one number."
+      );
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      setError("Passwords do not match.");
       return;
     }
 
@@ -161,6 +242,7 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
         body: JSON.stringify({
           phoneNumber: buildFullPhone(),
           username: username.trim() || null,
+          password,
           dateOfBirth,
           name: name.trim(),
           gender,
@@ -192,30 +274,30 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   const maxDob = new Date().toISOString().slice(0, 10);
 
   return (
-    <div className="min-h-screen bg-[#09090b] text-zinc-100 flex flex-col justify-center items-center px-4 py-6">
-      <div className="w-full max-w-[440px] space-y-4">
-        {/* Compact Brand Header */}
-        <div className="flex items-center gap-3 px-1">
-          <div className="w-9 h-9 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-emerald-400 flex-shrink-0">
-            <Dumbbell className="w-4 h-4" />
+    <div className="min-h-screen bg-[#09090b] text-zinc-100 flex flex-col justify-center items-center p-4 sm:p-6">
+      <div className="w-full max-w-[460px] space-y-4">
+        {/* Brand Block */}
+        <div className="flex items-center gap-4 px-1">
+          <div className="w-10 h-10 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-emerald-400 flex-shrink-0">
+            <Dumbbell className="w-5 h-5" />
           </div>
           <div>
             <h1 className="text-lg font-semibold tracking-tight text-white leading-tight">
               Gymbot
             </h1>
             <p className="text-xs text-zinc-400">
-              Personal body metrics, progress logs, and training plans
+              Personal body metrics, progress logs, and coaching
             </p>
           </div>
         </div>
 
         {/* Setup diagnostic banner (hidden once configured) */}
         {setupIncomplete && (
-          <div className="bg-amber-950/50 border border-amber-500/30 rounded-xl p-3.5 text-xs text-amber-200 space-y-1">
-            <div className="font-medium flex items-center gap-1.5 text-amber-300">
-              <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" /> Database setup required
+          <Card padding="sm" className="border-amber-500/40 bg-amber-950/40">
+            <div className="text-xs font-medium flex items-center gap-2 text-amber-300">
+              <AlertTriangle className="w-4 h-4 flex-shrink-0" /> Database setup required
             </div>
-            <ul className="list-disc list-inside space-y-0.5 text-amber-100/80 text-[11px]">
+            <ul className="list-disc list-inside space-y-1 text-amber-200 text-xs mt-2">
               {!health.config?.databaseUrl && (
                 <li>Missing <code>DATABASE_URL</code> environment variable.</li>
               )}
@@ -227,132 +309,201 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
               )}
               {health.database?.error && <li>{health.database.error}</li>}
             </ul>
-          </div>
+          </Card>
         )}
 
-        {/* Main Card */}
-        <div className="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-5 sm:p-6 shadow-xl">
-          {/* Segmented Mode Switch */}
-          <div className="grid grid-cols-2 gap-1 p-1 bg-zinc-950 rounded-xl border border-zinc-800 mb-5">
-            <button
-              type="button"
-              onClick={() => {
-                setMode("login");
-                setError(null);
-              }}
-              className={`h-9 rounded-lg text-xs font-medium transition cursor-pointer ${
-                mode === "login"
-                  ? "bg-zinc-800 text-white shadow-sm"
-                  : "text-zinc-400 hover:text-zinc-200"
-              }`}
-            >
-              Sign in
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode("register");
-                setRegisterStep(1);
-                setError(null);
-              }}
-              className={`h-9 rounded-lg text-xs font-medium transition cursor-pointer ${
-                mode === "register"
-                  ? "bg-zinc-800 text-white shadow-sm"
-                  : "text-zinc-400 hover:text-zinc-200"
-              }`}
-            >
-              Create account
-            </button>
-          </div>
+        {/* Unified Auth Card */}
+        <Card padding="md" className="space-y-4">
+          <Tabs
+            options={MODE_TABS}
+            value={mode}
+            onChange={handleModeChange}
+            fullWidth
+            ariaLabel="Authentication mode"
+          />
+
+          {notice && (
+            <div className="p-3 rounded-xl bg-emerald-950/50 border border-emerald-500/40 text-xs text-emerald-200">
+              {notice}
+            </div>
+          )}
 
           {error && (
-            <div className="mb-4 p-3 rounded-xl bg-red-950/60 border border-red-500/30 text-xs text-red-200 flex items-start gap-2">
+            <div
+              role="alert"
+              className="p-3 rounded-xl bg-red-950/60 border border-red-500/40 text-xs text-red-200 flex items-start gap-2"
+            >
               <AlertTriangle className="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5" />
               <span>{error}</span>
             </div>
           )}
 
-          {/* SIGN IN */}
-          {mode === "login" && (
+          {/* SIGN IN VIEW */}
+          {mode === "login" && !migrateMode && (
             <form onSubmit={handleLogin} className="space-y-4">
-              <div>
+              <Input
+                id="login-identifier"
+                label="Phone number or username"
+                type="text"
+                required
+                value={loginIdentifier}
+                onChange={(e) => setLoginIdentifier(e.target.value)}
+                placeholder="+919876543210 or username"
+                hint="You can sign in with your 10-digit phone number, full number, or username."
+              />
+
+              <div className="space-y-1">
                 <label
-                  htmlFor="login-identifier"
-                  className="block text-xs font-medium text-zinc-300 mb-1.5"
+                  htmlFor="login-password"
+                  className="block text-xs font-medium text-zinc-200"
                 >
-                  Phone number or username
+                  Password
                 </label>
-                <input
-                  id="login-identifier"
-                  type="text"
-                  required
-                  value={loginIdentifier}
-                  onChange={(e) => setLoginIdentifier(e.target.value)}
-                  placeholder="+919876543210 or username"
-                  className="w-full h-10 bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500 transition"
-                />
-                <p className="text-[11px] text-zinc-400 mt-1.5">
-                  Include country code when signing in with your phone number.
-                </p>
+                <div className="relative">
+                  <input
+                    id="login-password"
+                    type={showLoginPassword ? "text" : "password"}
+                    required
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    placeholder="Enter your password"
+                    className="w-full h-10 bg-[#09090b] border border-zinc-800 rounded-xl pl-3 pr-10 text-sm text-zinc-100 placeholder-zinc-400 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:border-emerald-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowLoginPassword(!showLoginPassword)}
+                    aria-label={showLoginPassword ? "Hide password" : "Show password"}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-zinc-400 hover:text-zinc-200 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
+                  >
+                    {showLoginPassword ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
               </div>
 
-              <div>
-                <label
-                  htmlFor="login-birthdate"
-                  className="block text-xs font-medium text-zinc-300 mb-1.5"
-                >
-                  Birthdate (PIN)
-                </label>
-                <input
-                  id="login-birthdate"
-                  type="date"
-                  required
-                  min="1920-01-01"
-                  max={maxDob}
-                  value={loginBirthdate}
-                  onChange={(e) => setLoginBirthdate(e.target.value)}
-                  className="w-full h-10 bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 text-sm text-white focus:outline-none focus:border-emerald-500 transition [color-scheme:dark]"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full h-10 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-medium rounded-xl text-sm transition cursor-pointer"
-              >
+              <Button type="submit" fullWidth disabled={loading}>
                 {loading ? "Signing in..." : "Sign in"}
-              </button>
+              </Button>
+
+              <div className="text-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMigrateMode(true);
+                    setError(null);
+                    setNotice(null);
+                  }}
+                  className="text-xs text-zinc-400 hover:text-emerald-400 underline rounded px-1 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
+                >
+                  Existing user with birthdate PIN? Set a password
+                </button>
+              </div>
             </form>
           )}
 
-          {/* REGISTER STEP 1 */}
+          {/* LEGACY MIGRATION VIEW */}
+          {mode === "login" && migrateMode && (
+            <form onSubmit={handleMigratePassword} className="space-y-4">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-medium text-emerald-400">
+                  Set account password
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMigrateMode(false);
+                    setError(null);
+                    setNotice(null);
+                  }}
+                  className="text-zinc-400 hover:text-white inline-flex items-center gap-1 rounded px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" /> Back to Sign in
+                </button>
+              </div>
+
+              <Input
+                id="migrate-phone"
+                label="Registered phone number"
+                type="tel"
+                required
+                value={migratePhone}
+                onChange={(e) => setMigratePhone(e.target.value)}
+                placeholder="+919876543210"
+              />
+
+              <Input
+                id="migrate-birthdate"
+                label="Previous birthdate PIN"
+                type="date"
+                required
+                min="1920-01-01"
+                max={maxDob}
+                value={migrateBirthdate}
+                onChange={(e) => setMigrateBirthdate(e.target.value)}
+                className="[color-scheme:dark]"
+              />
+
+              <Input
+                id="migrate-new-password"
+                label="New password"
+                type="password"
+                required
+                value={migrateNewPassword}
+                onChange={(e) => setMigrateNewPassword(e.target.value)}
+                placeholder="At least 8 characters"
+                hint="Include at least one letter and one number."
+              />
+
+              <Input
+                id="migrate-confirm-password"
+                label="Confirm new password"
+                type="password"
+                required
+                value={migrateConfirmPassword}
+                onChange={(e) => setMigrateConfirmPassword(e.target.value)}
+                placeholder="Re-enter new password"
+              />
+
+              <Button type="submit" fullWidth disabled={loading}>
+                {loading ? "Updating account..." : "Save password & sign in"}
+              </Button>
+            </form>
+          )}
+
+          {/* CREATE ACCOUNT STEP 1 */}
           {mode === "register" && registerStep === 1 && (
-            <form onSubmit={handleStep1Next} className="space-y-3.5">
-              <div className="flex items-center justify-between text-[11px] text-zinc-400">
-                <span className="font-medium text-emerald-400">Step 1 of 2 · Account</span>
+            <form onSubmit={handleStep1Next} className="space-y-4">
+              <div className="flex items-center justify-between text-xs text-zinc-400">
+                <span className="font-medium text-emerald-400">
+                  Step 1 of 2 · Account
+                </span>
                 <span>Phone required</span>
               </div>
 
-              <div>
+              <div className="space-y-1">
                 <label
                   htmlFor="reg-phone"
-                  className="block text-xs font-medium text-zinc-300 mb-1.5"
+                  className="block text-xs font-medium text-zinc-200"
                 >
                   Phone number
                 </label>
                 <div className="flex gap-2">
-                  <select
-                    aria-label="Country code"
-                    value={countryCode}
-                    onChange={(e) => setCountryCode(e.target.value)}
-                    className="h-10 bg-zinc-950 border border-zinc-800 rounded-xl px-2.5 text-xs text-white focus:outline-none focus:border-emerald-500"
-                  >
-                    {COUNTRY_CODES.map((c) => (
-                      <option key={c.label} value={c.code}>
-                        {c.label}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="w-32 flex-shrink-0">
+                    <Select
+                      aria-label="Country code"
+                      value={countryCode}
+                      onChange={(e) => setCountryCode(e.target.value)}
+                    >
+                      {COUNTRY_CODES.map((c) => (
+                        <option key={c.label} value={c.code}>
+                          {c.label}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
                   <input
                     id="reg-phone"
                     type="tel"
@@ -360,105 +511,111 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                     value={phoneInput}
                     onChange={(e) => setPhoneInput(e.target.value)}
                     placeholder="9876543210"
-                    className="flex-1 h-10 bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500 transition"
+                    className="flex-1 h-10 bg-[#09090b] border border-zinc-800 rounded-xl px-3 text-sm text-zinc-100 placeholder-zinc-400 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:border-emerald-500"
                   />
                 </div>
               </div>
 
-              <div>
-                <label
-                  htmlFor="reg-username"
-                  className="block text-xs font-medium text-zinc-300 mb-1.5"
-                >
-                  Username <span className="text-zinc-500 font-normal">(optional)</span>
-                </label>
-                <input
-                  id="reg-username"
-                  type="text"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder="e.g. zishan_fit"
-                  className="w-full h-10 bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500 transition"
-                />
-              </div>
+              <Input
+                id="reg-username"
+                label="Username (optional)"
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="e.g. zishan_fit"
+              />
 
-              <div>
+              <div className="space-y-1">
                 <label
-                  htmlFor="reg-dob"
-                  className="block text-xs font-medium text-zinc-300 mb-1.5"
+                  htmlFor="reg-password"
+                  className="block text-xs font-medium text-zinc-200"
                 >
-                  Birthdate
+                  Password
                 </label>
-                <input
-                  id="reg-dob"
-                  type="date"
-                  required
-                  min="1920-01-01"
-                  max={maxDob}
-                  value={dateOfBirth}
-                  onChange={(e) => setDateOfBirth(e.target.value)}
-                  className="w-full h-10 bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 text-sm text-white focus:outline-none focus:border-emerald-500 transition [color-scheme:dark]"
-                />
-                <p className="text-[11px] text-zinc-400 mt-1">
-                  Used as your login PIN and to calculate your age automatically.
+                <div className="relative">
+                  <input
+                    id="reg-password"
+                    type={showRegPassword ? "text" : "password"}
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="At least 8 characters"
+                    className="w-full h-10 bg-[#09090b] border border-zinc-800 rounded-xl pl-3 pr-10 text-sm text-zinc-100 placeholder-zinc-400 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:border-emerald-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowRegPassword(!showRegPassword)}
+                    aria-label={showRegPassword ? "Hide password" : "Show password"}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-zinc-400 hover:text-zinc-200 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
+                  >
+                    {showRegPassword ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
+                <p className="text-xs text-zinc-400">
+                  Include at least one letter and one number.
                 </p>
               </div>
 
-              <button
-                type="submit"
-                className="w-full h-10 bg-emerald-600 hover:bg-emerald-500 text-white font-medium rounded-xl text-sm transition flex items-center justify-center gap-1.5 cursor-pointer"
-              >
+              <Input
+                id="reg-confirm-password"
+                label="Confirm password"
+                type="password"
+                required
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Re-enter password"
+              />
+
+              <Button type="submit" fullWidth>
                 Continue <ArrowRight className="w-4 h-4" />
-              </button>
+              </Button>
             </form>
           )}
 
-          {/* REGISTER STEP 2 */}
+          {/* CREATE ACCOUNT STEP 2 */}
           {mode === "register" && registerStep === 2 && (
-            <form onSubmit={handleRegister} className="space-y-3">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="font-medium text-emerald-400">Step 2 of 2 · Body metrics</span>
+            <form onSubmit={handleRegister} className="space-y-4">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-medium text-emerald-400">
+                  Step 2 of 2 · Body metrics
+                </span>
                 <button
                   type="button"
                   onClick={() => setRegisterStep(1)}
-                  className="text-zinc-400 hover:text-white inline-flex items-center gap-1 cursor-pointer"
+                  className="text-zinc-400 hover:text-white inline-flex items-center gap-1 rounded px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
                 >
-                  <ArrowLeft className="w-3 h-3" /> Back
+                  <ArrowLeft className="w-3.5 h-3.5" /> Back
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div>
-                  <label
-                    htmlFor="reg-name"
-                    className="block text-xs font-medium text-zinc-300 mb-1"
-                  >
-                    Full name
-                  </label>
-                  <input
-                    id="reg-name"
-                    type="text"
-                    required
-                    minLength={2}
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Your name"
-                    className="w-full h-9 bg-zinc-950 border border-zinc-800 rounded-xl px-3 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500"
-                  />
-                </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Input
+                  id="reg-name"
+                  label="Full name"
+                  type="text"
+                  required
+                  minLength={2}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Your name"
+                />
 
-                <div>
-                  <span className="block text-xs font-medium text-zinc-300 mb-1">
+                <div className="space-y-1">
+                  <span className="block text-xs font-medium text-zinc-200">
                     Sex
                   </span>
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
                       onClick={() => setGender("male")}
-                      className={`h-9 rounded-xl border text-xs font-medium transition cursor-pointer ${
+                      className={`h-10 rounded-xl border text-xs font-medium transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                         gender === "male"
-                          ? "bg-emerald-500/15 border-emerald-500/70 text-emerald-300"
-                          : "bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-zinc-200"
+                          ? "bg-emerald-500/15 border-emerald-500 text-emerald-300"
+                          : "bg-[#09090b] border-zinc-800 text-zinc-300 hover:text-white"
                       }`}
                     >
                       Male
@@ -466,10 +623,10 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                     <button
                       type="button"
                       onClick={() => setGender("female")}
-                      className={`h-9 rounded-xl border text-xs font-medium transition cursor-pointer ${
+                      className={`h-10 rounded-xl border text-xs font-medium transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                         gender === "female"
-                          ? "bg-emerald-500/15 border-emerald-500/70 text-emerald-300"
-                          : "bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-zinc-200"
+                          ? "bg-emerald-500/15 border-emerald-500 text-emerald-300"
+                          : "bg-[#09090b] border-zinc-800 text-zinc-300 hover:text-white"
                       }`}
                     >
                       Female
@@ -478,126 +635,102 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-2.5">
-                <div>
-                  <label
-                    htmlFor="reg-height"
-                    className="block text-xs font-medium text-zinc-300 mb-1"
-                  >
-                    Height (cm)
-                  </label>
-                  <input
-                    id="reg-height"
-                    type="number"
-                    required
-                    min={100}
-                    max={250}
-                    value={heightCm}
-                    onChange={(e) => setHeightCm(e.target.value)}
-                    className="w-full h-9 bg-zinc-950 border border-zinc-800 rounded-xl px-3 text-sm text-white tabular-nums focus:outline-none focus:border-emerald-500"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="reg-weight"
-                    className="block text-xs font-medium text-zinc-300 mb-1"
-                  >
-                    Weight (kg)
-                  </label>
-                  <input
-                    id="reg-weight"
-                    type="number"
-                    step="0.1"
-                    required
-                    min={25}
-                    max={350}
-                    value={weightKg}
-                    onChange={(e) => setWeightKg(e.target.value)}
-                    className="w-full h-9 bg-zinc-950 border border-zinc-800 rounded-xl px-3 text-sm text-white tabular-nums focus:outline-none focus:border-emerald-500"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="reg-target"
-                    className="block text-xs font-medium text-zinc-300 mb-1"
-                  >
-                    Target (kg)
-                  </label>
-                  <input
-                    id="reg-target"
-                    type="number"
-                    step="0.1"
-                    required
-                    min={25}
-                    max={350}
-                    value={targetWeightKg}
-                    onChange={(e) => setTargetWeightKg(e.target.value)}
-                    className="w-full h-9 bg-zinc-950 border border-zinc-800 rounded-xl px-3 text-sm text-white tabular-nums focus:outline-none focus:border-emerald-500"
-                  />
-                </div>
+              <Input
+                id="reg-dob"
+                label="Birthdate"
+                type="date"
+                required
+                min="1920-01-01"
+                max={maxDob}
+                value={dateOfBirth}
+                onChange={(e) => setDateOfBirth(e.target.value)}
+                hint="Used to calculate your age for metabolic formulas."
+                className="[color-scheme:dark]"
+              />
+
+              <div className="grid grid-cols-3 gap-2">
+                <Input
+                  id="reg-height"
+                  label="Height (cm)"
+                  type="number"
+                  required
+                  min={100}
+                  max={250}
+                  value={heightCm}
+                  onChange={(e) => setHeightCm(e.target.value)}
+                  className="tabular-nums"
+                />
+                <Input
+                  id="reg-weight"
+                  label="Weight (kg)"
+                  type="number"
+                  step="0.1"
+                  required
+                  min={25}
+                  max={350}
+                  value={weightKg}
+                  onChange={(e) => setWeightKg(e.target.value)}
+                  className="tabular-nums"
+                />
+                <Input
+                  id="reg-target"
+                  label="Target (kg)"
+                  type="number"
+                  step="0.1"
+                  required
+                  min={25}
+                  max={350}
+                  value={targetWeightKg}
+                  onChange={(e) => setTargetWeightKg(e.target.value)}
+                  className="tabular-nums"
+                />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div>
-                  <label
-                    htmlFor="reg-activity"
-                    className="block text-xs font-medium text-zinc-300 mb-1"
-                  >
-                    Activity level
-                  </label>
-                  <select
-                    id="reg-activity"
-                    value={activityLevel}
-                    onChange={(e) =>
-                      setActivityLevel(e.target.value as ActivityLevel)
-                    }
-                    className="w-full h-9 bg-zinc-950 border border-zinc-800 rounded-xl px-2.5 text-xs text-white focus:outline-none focus:border-emerald-500"
-                  >
-                    <option value="sedentary">Sedentary</option>
-                    <option value="light">Light (1-3 days/wk)</option>
-                    <option value="moderate">Moderate (3-5 days/wk)</option>
-                    <option value="active">Very active (6-7 days/wk)</option>
-                    <option value="very_active">Athlete (2x/day)</option>
-                  </select>
-                </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Select
+                  id="reg-activity"
+                  label="Activity level"
+                  value={activityLevel}
+                  onChange={(e) =>
+                    setActivityLevel(e.target.value as ActivityLevel)
+                  }
+                >
+                  <option value="sedentary">Sedentary</option>
+                  <option value="light">Light (1-3 days/wk)</option>
+                  <option value="moderate">Moderate (3-5 days/wk)</option>
+                  <option value="active">Very active (6-7 days/wk)</option>
+                  <option value="very_active">Athlete (2x/day)</option>
+                </Select>
 
-                <div>
-                  <label
-                    htmlFor="reg-diet"
-                    className="block text-xs font-medium text-zinc-300 mb-1"
-                  >
-                    Diet
-                  </label>
-                  <select
-                    id="reg-diet"
-                    value={dietaryPreference}
-                    onChange={(e) =>
-                      setDietaryPreference(e.target.value as DietaryPreference)
-                    }
-                    className="w-full h-9 bg-zinc-950 border border-zinc-800 rounded-xl px-2.5 text-xs text-white focus:outline-none focus:border-emerald-500"
-                  >
-                    <option value="non_veg">Standard / Non-veg</option>
-                    <option value="vegetarian">Vegetarian</option>
-                    <option value="vegan">Vegan</option>
-                    <option value="keto">Keto / Low-carb</option>
-                  </select>
-                </div>
+                <Select
+                  id="reg-diet"
+                  label="Diet"
+                  value={dietaryPreference}
+                  onChange={(e) =>
+                    setDietaryPreference(e.target.value as DietaryPreference)
+                  }
+                >
+                  <option value="non_veg">Standard / Non-veg</option>
+                  <option value="vegetarian">Vegetarian</option>
+                  <option value="vegan">Vegan</option>
+                  <option value="keto">Keto / Low-carb</option>
+                </Select>
               </div>
 
-              <div>
-                <span className="block text-xs font-medium text-zinc-300 mb-1">
+              <div className="space-y-1">
+                <span className="block text-xs font-medium text-zinc-200">
                   Primary goal
                 </span>
-                <div className="grid grid-cols-4 gap-1.5">
+                <div className="grid grid-cols-4 gap-2">
                   {GOALS.map((g) => (
                     <button
                       type="button"
                       key={g.id}
                       onClick={() => setFitnessGoal(g.id)}
-                      className={`h-9 px-2 rounded-xl border text-xs font-medium whitespace-nowrap transition cursor-pointer ${
+                      className={`h-10 px-2 rounded-xl border text-xs font-medium whitespace-nowrap transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                         fitnessGoal === g.id
-                          ? "bg-emerald-500/15 border-emerald-500/70 text-emerald-300"
-                          : "bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-zinc-200"
+                          ? "bg-emerald-500/15 border-emerald-500 text-emerald-300"
+                          : "bg-[#09090b] border-zinc-800 text-zinc-300 hover:text-white"
                       }`}
                     >
                       {g.label}
@@ -610,7 +743,7 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                 <button
                   type="button"
                   onClick={() => setShowMeasurements(!showMeasurements)}
-                  className="text-[11px] text-zinc-400 hover:text-emerald-400 underline cursor-pointer"
+                  className="text-xs text-zinc-300 hover:text-emerald-400 underline rounded px-1 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
                 >
                   {showMeasurements
                     ? "Hide optional body measurements"
@@ -618,54 +751,47 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                 </button>
                 {showMeasurements && (
                   <div className="grid grid-cols-3 gap-2 mt-2">
-                    <input
+                    <Input
                       aria-label="Neck circumference in cm"
                       type="number"
                       step="0.1"
                       placeholder="Neck (cm)"
                       value={neckCm}
                       onChange={(e) => setNeckCm(e.target.value)}
-                      className="h-9 bg-zinc-950 border border-zinc-800 rounded-xl px-3 text-xs text-white"
                     />
-                    <input
+                    <Input
                       aria-label="Waist circumference in cm"
                       type="number"
                       step="0.1"
                       placeholder="Waist (cm)"
                       value={waistCm}
                       onChange={(e) => setWaistCm(e.target.value)}
-                      className="h-9 bg-zinc-950 border border-zinc-800 rounded-xl px-3 text-xs text-white"
                     />
-                    <input
+                    <Input
                       aria-label="Hip circumference in cm"
                       type="number"
                       step="0.1"
                       placeholder={gender === "female" ? "Hip (cm)" : "Hip (opt.)"}
                       value={hipCm}
                       onChange={(e) => setHipCm(e.target.value)}
-                      className="h-9 bg-zinc-950 border border-zinc-800 rounded-xl px-3 text-xs text-white"
                     />
                   </div>
                 )}
               </div>
 
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full h-10 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-medium rounded-xl text-sm transition cursor-pointer"
-              >
+              <Button type="submit" fullWidth disabled={loading}>
                 {loading ? "Creating account..." : "Create account"}
-              </button>
+              </Button>
             </form>
           )}
 
-          <div className="mt-4 pt-3.5 border-t border-zinc-800/80 flex items-center gap-2 text-[11px] text-zinc-400">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
+          <div className="pt-4 border-t border-zinc-800 flex items-center gap-2 text-xs text-zinc-400">
+            <ShieldCheck className="w-4 h-4 text-emerald-400 flex-shrink-0" />
             <span>
               Your profile and progress logs are private to your account across devices.
             </span>
           </div>
-        </div>
+        </Card>
       </div>
     </div>
   );

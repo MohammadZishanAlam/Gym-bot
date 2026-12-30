@@ -3,12 +3,16 @@
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
--- 1. Core user accounts (Phone number required at registration, optional unique username, birthdate PIN hash)
+-- 1. Core user accounts (Phone number required at registration, optional unique username, salted scrypt password hash)
 CREATE TABLE IF NOT EXISTS users (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   phone_number TEXT NOT NULL UNIQUE,
   username TEXT UNIQUE,
-  pin_hash TEXT NOT NULL,
+  password_hash TEXT,
+  pin_hash TEXT,
+  auth_migrated BOOLEAN NOT NULL DEFAULT FALSE,
+  failed_login_attempts INTEGER NOT NULL DEFAULT 0,
+  locked_until TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -30,6 +34,21 @@ CREATE TABLE IF NOT EXISTS profiles (
   hip_cm NUMERIC(5,2),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Keep users and profiles 1:1 even if a row is removed from profiles directly
+CREATE OR REPLACE FUNCTION delete_orphan_user_on_profile_delete()
+RETURNS TRIGGER AS $$
+BEGIN
+  DELETE FROM users WHERE id = OLD.user_id;
+  RETURN OLD;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_delete_user_after_profile_delete ON profiles;
+CREATE TRIGGER trg_delete_user_after_profile_delete
+AFTER DELETE ON profiles
+FOR EACH ROW
+EXECUTE FUNCTION delete_orphan_user_on_profile_delete();
 
 -- 3. Timestamped progress snapshots over time (1:N with users)
 CREATE TABLE IF NOT EXISTS progress_logs (

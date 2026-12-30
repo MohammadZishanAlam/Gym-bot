@@ -42,8 +42,30 @@ export function normalizePhoneNumber(raw: unknown): string | null {
     return null;
   }
 
-  // Standardize 10-digit numbers without country code cleanly vs international numbers
   return hasPlus ? `+${digits}` : digits;
+}
+
+/**
+ * Expands login phone input into candidate stored phone strings so users who
+ * registered with a +91 prefix can sign in with or without typing "+91".
+ */
+export function expandPhoneCandidates(raw: unknown): string[] {
+  const normalized = normalizePhoneNumber(raw);
+  if (!normalized) return [];
+
+  const candidates = new Set<string>([normalized]);
+  const digits = normalized.replace(/\D/g, "");
+
+  if (!normalized.startsWith("+")) {
+    candidates.add(`+${digits}`);
+    if (digits.length === 10) {
+      candidates.add(`+91${digits}`);
+    } else if (digits.length === 11 && digits.startsWith("0")) {
+      candidates.add(`+91${digits.slice(1)}`);
+    }
+  }
+
+  return Array.from(candidates);
 }
 
 /**
@@ -62,10 +84,39 @@ export function normalizeUsername(raw: unknown): {
     return {
       valid: false,
       value: null,
-      error: "Username must be 3-24 characters (letters, numbers, or underscores only).",
+      error:
+        "Username must be 3-24 characters (letters, numbers, or underscores).",
     };
   }
   return { valid: true, value: cleaned };
+}
+
+/**
+ * Validates password strength: 8-128 chars, at least 1 letter and 1 number.
+ */
+export function validatePassword(raw: unknown): {
+  valid: boolean;
+  value: string;
+  error?: string;
+} {
+  if (typeof raw !== "string" || !raw) {
+    return { valid: false, value: "", error: "Password is required." };
+  }
+  if (raw.length < 8 || raw.length > 128) {
+    return {
+      valid: false,
+      value: "",
+      error: "Password must be 8-128 characters long.",
+    };
+  }
+  if (!/[A-Za-z]/.test(raw) || !/\d/.test(raw)) {
+    return {
+      valid: false,
+      value: "",
+      error: "Password must include at least one letter and one number.",
+    };
+  }
+  return { valid: true, value: raw };
 }
 
 /**
@@ -77,7 +128,7 @@ export function normalizeBirthdate(raw: unknown): {
   error?: string;
 } {
   if (typeof raw !== "string") {
-    return { valid: false, value: "", error: "Birthdate PIN is required." };
+    return { valid: false, value: "", error: "Birthdate is required." };
   }
   const trimmed = raw.trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
@@ -93,7 +144,6 @@ export function normalizeBirthdate(raw: unknown): {
     return { valid: false, value: "", error: "Invalid calendar birthdate." };
   }
 
-  // Guard against overflow dates like 2000-02-31
   if (parsed.toISOString().slice(0, 10) !== trimmed) {
     return { valid: false, value: "", error: "Invalid calendar birthdate." };
   }

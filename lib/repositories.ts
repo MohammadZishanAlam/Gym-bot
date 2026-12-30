@@ -1,4 +1,5 @@
 import { getSql } from "./db";
+import { LOCKOUT_MINUTES, MAX_AUTH_ATTEMPTS } from "./auth";
 import {
   calculateAgeFromDob,
   calculateBiometrics,
@@ -23,8 +24,7 @@ function toIsoString(val: unknown): string {
 
 function toDateOnly(val: unknown): string {
   if (val instanceof Date) return val.toISOString().slice(0, 10);
-  const str = String(val ?? "");
-  return str.slice(0, 10);
+  return String(val ?? "").slice(0, 10);
 }
 
 function toOptionalNum(val: unknown): number | null {
@@ -81,13 +81,17 @@ export interface UserAuthRecord {
   id: string;
   phoneNumber: string;
   username: string | null;
-  pinHash: string;
+  passwordHash: string | null;
+  pinHash: string | null;
+  authMigrated: boolean;
+  failedLoginAttempts: number;
+  lockedUntil: string | null;
 }
 
 export interface RegisterUserInput {
   phoneNumber: string;
   username: string | null;
-  pinHash: string;
+  passwordHash: string;
   name: string;
   dateOfBirth: string;
   gender: Gender;
@@ -102,36 +106,128 @@ export interface RegisterUserInput {
   hipCm?: number | null;
 }
 
-export async function findUserByIdentifier(
-  phoneCandidate: string | null,
-  usernameCandidate: string | null
-): Promise<UserAuthRecord | null> {
-  const sql = getSql();
-  const rows = await sql`
-    SELECT id, phone_number, username, pin_hash
-    FROM users
-    WHERE (${phoneCandidate}::text IS NOT NULL AND phone_number = ${phoneCandidate})
-       OR (${usernameCandidate}::text IS NOT NULL AND username = ${usernameCandidate})
-    LIMIT 1
-  `;
-
-  if (rows.length === 0) return null;
-  const r = rows[0];
+function mapAuthRecord(r: Record<string, unknown>): UserAuthRecord {
   return {
     id: String(r.id),
     phoneNumber: String(r.phone_number),
     username: r.username ? String(r.username) : null,
-    pinHash: String(r.pin_hash),
+    passwordHash: r.password_hash ? String(r.password_hash) : null,
+    pinHash: r.pin_hash ? String(r.pin_hash) : null,
+    authMigrated: Boolean(r.auth_migrated),
+    failedLoginAttempts: Number(r.failed_login_attempts || 0),
+    lockedUntil: r.locked_until ? toIsoString(r.locked_until) : null,
   };
 }
 
+export async function findUserByIdentifier(
+  phoneCandidates: string[],
+  usernameCandidate: string | null
+): Promise<UserAuthRecord | null> {
+  const sql = getSql();
+  const phonesJson = JSON.stringify(phoneCandidates);
+
+  const rows = await sql`
+    SELECT id, phone_number, username, password_hash, pin_hash, auth_migrated, failed_login_attempts, locked_until
+    FROM users
+    WHERE (
+      ${phoneCandidates.length > 0}::boolean
+      AND phone_number IN (SELECT jsonb_array_elements_text(${phonesJson}::jsonb))
+    )
+    OR (
+      ${usernameCandidate}::text IS NOT NULL
+      AND username = ${usernameCandidate}
+    )
+    ORDER BY
+      CASE WHEN ${phoneCandidates.length > 0}::boolean AND phone_number = ${phoneCandidates[0] ?? null} THEN 0 ELSE 1 END
+    LIMIT 1
+  `;
+
+  if (rows.length === 0) return null;
+  return mapAuthRecord(rows[0] as Record<string, unknown>);
+}
+
+export async function findUserAuthById(
+  userId: string
+): Promise<UserAuthRecord | null> {
+  const sql = getSql();
+  const rows = await sql`
+    SELECT id, phone_number, username, password_hash, pin_hash, auth_migrated, failed_login_attempts, locked_until
+    FROM users
+    WHERE id = ${userId}
+    LIMIT 1
+  `;
+  if (rows.length === 0) return null;
+  return mapAuthRecord(rows[0] as Record<string, unknown>);
+}
+
+export async function recordAccountFailedAuth(userId: string): Promise<{
+  locked: boolean;
+  retryAfterSeconds: number;
+}> {
+  const sql = getSql();
+  const rows = await sql`
+    UPDATE users
+    SET
+      failed_login_attempts = CASE
+        WHEN locked_until IS NOT NULL AND locked_until < NOW() THEN 1
+        ELSE failed_login_attempts + 1
+      END,
+      locked_until = CASE
+        WHEN (CASE WHEN locked_until IS NOT NULL AND locked_until < NOW() THEN 1 ELSE failed_login_attempts + 1 END) >= ${MAX_AUTH_ATTEMPTS}
+        THEN NOW() + (${LOCKOUT_MINUTES} * INTERVAL '1 minute')
+        ELSE NULL
+      END
+    WHERE id = ${userId}
+    RETURNING failed_login_attempts, locked_until
+  `;
+
+  const lockedUntil = rows[0]?.locked_until
+    ? new Date(toIsoString(rows[0].locked_until)).getTime()
+    : 0;
+  const now = Date.now();
+  return {
+    locked: lockedUntil > now,
+    retryAfterSeconds:
+      lockedUntil > now ? Math.ceil((lockedUntil - now) / 1000) : 0,
+  };
+}
+
+export async function resetAccountAuthAttempts(userId: string): Promise<void> {
+  const sql = getSql();
+  await sql`
+    UPDATE users
+    SET failed_login_attempts = 0, locked_until = NULL
+    WHERE id = ${userId}
+  `;
+}
+
+export async function setUserPasswordAndClearPin(
+  userId: string,
+  passwordHash: string
+): Promise<void> {
+  const sql = getSql();
+  await sql`
+    UPDATE users
+    SET
+      password_hash = ${passwordHash},
+      pin_hash = NULL,
+      auth_migrated = TRUE,
+      failed_login_attempts = 0,
+      locked_until = NULL
+    WHERE id = ${userId}
+  `;
+}
+
 export async function checkDuplicates(
-  phoneNumber: string,
+  phoneCandidates: string[],
   username: string | null
 ): Promise<{ phoneTaken: boolean; usernameTaken: boolean }> {
   const sql = getSql();
+  const phonesJson = JSON.stringify(phoneCandidates);
   const phoneRows = await sql`
-    SELECT 1 FROM users WHERE phone_number = ${phoneNumber} LIMIT 1
+    SELECT 1 FROM users
+    WHERE phone_number IN (SELECT jsonb_array_elements_text(${phonesJson}::jsonb))
+    LIMIT 1
   `;
   let usernameTaken = false;
   if (username) {
@@ -163,10 +259,9 @@ export async function createUserAccountWithBaseline(
     hipCm: input.hipCm,
   });
 
-  // Insert user first; if profile/baseline insert fails, clean up user to prevent orphans
   const insertedUsers = await sql`
-    INSERT INTO users (phone_number, username, pin_hash)
-    VALUES (${input.phoneNumber}, ${input.username}, ${input.pinHash})
+    INSERT INTO users (phone_number, username, password_hash, pin_hash, auth_migrated)
+    VALUES (${input.phoneNumber}, ${input.username}, ${input.passwordHash}, NULL, TRUE)
     RETURNING id
   `;
   const userId = String(insertedUsers[0].id);
@@ -196,7 +291,7 @@ export async function createUserAccountWithBaseline(
         ${userId}, ${input.weightKg}, ${stats.bmi}, ${stats.bodyFatPct},
         ${stats.bmr}, ${stats.tdee}, ${stats.targetCalories},
         ${input.neckCm ?? null}, ${input.waistCm ?? null}, ${input.hipCm ?? null},
-        false, 'Initial baseline check-in upon registration'
+        false, 'Initial baseline check-in'
       )
     `;
 
@@ -218,17 +313,23 @@ export async function createUserAccountWithBaseline(
   return payload;
 }
 
-export async function getUserProfile(userId: string): Promise<UserProfile | null> {
+export async function getUserProfile(
+  userId: string
+): Promise<(UserProfile & { requiresPasswordSetup: boolean }) | null> {
   const sql = getSql();
   const rows = await sql`
-    SELECT p.*, u.phone_number, u.username
+    SELECT p.*, u.phone_number, u.username, (u.password_hash IS NULL) AS needs_password
     FROM profiles p
     JOIN users u ON u.id = p.user_id
     WHERE p.user_id = ${userId}
     LIMIT 1
   `;
   if (rows.length === 0) return null;
-  return mapProfileRow(rows[0] as Record<string, unknown>);
+  const r = rows[0] as Record<string, unknown>;
+  return {
+    ...mapProfileRow(r),
+    requiresPasswordSetup: Boolean(r.needs_password),
+  };
 }
 
 export async function getUserProgressLogs(
@@ -267,8 +368,10 @@ export async function getUserChatMessages(
 export async function getFullUserSessionData(
   userId: string
 ): Promise<UserSessionPayload | null> {
-  const profile = await getUserProfile(userId);
-  if (!profile) return null;
+  const profileWithFlags = await getUserProfile(userId);
+  if (!profileWithFlags) return null;
+
+  const { requiresPasswordSetup, ...profile } = profileWithFlags;
 
   const [progressLogs, chatMessages] = await Promise.all([
     getUserProgressLogs(userId),
@@ -284,6 +387,7 @@ export async function getFullUserSessionData(
     progressLogs,
     progressSummary,
     chatMessages,
+    requiresPasswordSetup,
   };
 }
 
@@ -344,7 +448,6 @@ export async function updateUserProfile(
     WHERE user_id = ${userId}
   `;
 
-  // Automatically log a progress snapshot if weight or circumference metrics changed
   const metricsChanged =
     Math.abs(updates.weightKg - currentProfile.weightKg) >= 0.05 ||
     (updates.waistCm ?? null) !== (currentProfile.waistCm ?? null) ||
@@ -434,7 +537,6 @@ export async function addUserProgressEntry(
     )
   `;
 
-  // Sync profile current weight & latest measurements if this check-in is latest or today
   const latestLogs = await sql`
     SELECT weight_kg, neck_cm, waist_cm, hip_cm
     FROM progress_logs
@@ -472,7 +574,6 @@ export async function deleteUserProgressEntry(
     WHERE id = ${entryId} AND user_id = ${userId}
   `;
 
-  // Keep profile current weight synced with remaining latest log if any
   const latestLogs = await sql`
     SELECT weight_kg, neck_cm, waist_cm, hip_cm
     FROM progress_logs
@@ -519,5 +620,12 @@ export async function clearUserChatMessages(userId: string): Promise<void> {
   const sql = getSql();
   await sql`
     DELETE FROM chat_messages WHERE user_id = ${userId}
+  `;
+}
+
+export async function deleteUserAccount(userId: string): Promise<void> {
+  const sql = getSql();
+  await sql`
+    DELETE FROM users WHERE id = ${userId}
   `;
 }

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { hashBirthdatePin, setSessionCookie } from "../../../../lib/auth";
+import { hashSecret, setSessionCookie } from "../../../../lib/auth";
 import {
   checkDuplicates,
   createUserAccountWithBaseline,
@@ -9,6 +9,7 @@ import {
   handleApiError,
 } from "../../../../lib/apiResponse";
 import {
+  expandPhoneCandidates,
   isValidActivity,
   isValidDiet,
   isValidGender,
@@ -17,6 +18,7 @@ import {
   normalizePhoneNumber,
   normalizeUsername,
   parseBoundedNumber,
+  validatePassword,
 } from "../../../../lib/validation";
 
 export const dynamic = "force-dynamic";
@@ -34,19 +36,25 @@ export async function POST(req: Request) {
       );
     }
 
-    // 2. Optional unique username (allows login via phone OR username)
+    // 2. Password required (replaces birthdate PIN)
+    const passwordCheck = validatePassword(body.password);
+    if (!passwordCheck.valid) {
+      return badRequestResponse(passwordCheck.error || "Invalid password.");
+    }
+
+    // 3. Optional unique username
     const usernameCheck = normalizeUsername(body.username);
     if (!usernameCheck.valid) {
       return badRequestResponse(usernameCheck.error || "Invalid username.");
     }
 
-    // 3. Birthdate serves as PIN + automatic age calculation
+    // 4. Birthdate used strictly for automatic age calculation
     const dobCheck = normalizeBirthdate(body.dateOfBirth);
     if (!dobCheck.valid) {
       return badRequestResponse(dobCheck.error || "Invalid birthdate.");
     }
 
-    // 4. Personal biometrics validation
+    // 5. Personal biometrics validation
     const name = typeof body.name === "string" ? body.name.trim() : "";
     if (name.length < 2 || name.length > 60) {
       return badRequestResponse("Name must be between 2 and 60 characters.");
@@ -80,8 +88,9 @@ export async function POST(req: Request) {
     const waistCm = parseBoundedNumber(body.waistCm, 40, 220);
     const hipCm = parseBoundedNumber(body.hipCm, 50, 220);
 
-    // 5. Check phone & username uniqueness
-    const dupes = await checkDuplicates(phoneNumber, usernameCheck.value);
+    // 6. Check phone & username uniqueness
+    const phoneCandidates = expandPhoneCandidates(phoneNumber);
+    const dupes = await checkDuplicates(phoneCandidates, usernameCheck.value);
     if (dupes.phoneTaken) {
       return NextResponse.json(
         {
@@ -102,12 +111,12 @@ export async function POST(req: Request) {
       );
     }
 
-    // 6. Create account + baseline records + signed httpOnly session cookie
-    const pinHash = hashBirthdatePin(dobCheck.value);
+    // 7. Create account + baseline records + signed httpOnly session cookie
+    const passwordHash = hashSecret(passwordCheck.value);
     const sessionData = await createUserAccountWithBaseline({
       phoneNumber,
       username: usernameCheck.value,
-      pinHash,
+      passwordHash,
       name,
       dateOfBirth: dobCheck.value,
       gender: body.gender,

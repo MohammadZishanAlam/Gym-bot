@@ -1,12 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   BiometricStats,
   ProgressEntry,
   ProgressSummary,
   UserProfile,
 } from "../types/fitness";
+import { Card } from "./ui/Card";
+import { Button } from "./ui/Button";
+import { Input } from "./ui/Input";
+import { StatTile } from "./ui/StatTile";
+import { Tabs } from "./ui/Tabs";
 import {
   Activity,
   Check,
@@ -41,6 +46,17 @@ interface ProgressReportProps {
 
 type ChartMetric = "weightKg" | "bodyFatPct" | "bmi" | "targetCalories";
 
+const CHART_TABS = [
+  { id: "weightKg" as const, label: "Weight" },
+  { id: "bodyFatPct" as const, label: "Body fat" },
+  { id: "bmi" as const, label: "BMI" },
+  { id: "targetCalories" as const, label: "Calories" },
+];
+
+function pluralize(count: number, singular: string, plural?: string): string {
+  return count === 1 ? `${count} ${singular}` : `${count} ${plural ?? `${singular}s`}`;
+}
+
 function formatShortDate(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso.slice(0, 10);
@@ -56,14 +72,35 @@ function TrendChart({
   metric: ChartMetric;
   targetWeightKg: number;
 }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [chartWidth, setChartWidth] = useState(640);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const updateWidth = () => {
+      const next = Math.max(280, Math.round(el.clientWidth));
+      setChartWidth(next);
+    };
+    updateWidth();
+
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   const sorted = [...entries].sort(
     (a, b) => new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime()
   );
 
-  if (sorted.length === 0) {
+  if (sorted.length < 2) {
     return (
-      <div className="h-56 flex items-center justify-center text-xs text-zinc-500 border border-dashed border-zinc-800 rounded-xl">
-        Log your first check-in to see your trend chart.
+      <div
+        ref={containerRef}
+        className="w-full h-56 flex items-center justify-center text-xs text-zinc-400 border border-dashed border-zinc-800 rounded-xl px-4 text-center"
+      >
+        Log one more check-in to see your trend.
       </div>
     );
   }
@@ -77,19 +114,17 @@ function TrendChart({
   const maxVal = rawMax + pad;
   const span = maxVal - minVal || 1;
 
-  const width = 640;
-  const height = 210;
-  const leftPad = 48;
-  const rightPad = 20;
+  const width = chartWidth;
+  const height = 220;
+  const leftPad = 42;
+  const rightPad = 12;
   const topPad = 20;
   const bottomPad = 32;
-  const plotW = width - leftPad - rightPad;
+  const plotW = Math.max(100, width - leftPad - rightPad);
   const plotH = height - topPad - bottomPad;
 
-  const getX = (idx: number) => {
-    if (sorted.length === 1) return leftPad + plotW / 2;
-    return leftPad + (idx / (sorted.length - 1)) * plotW;
-  };
+  const getX = (idx: number) =>
+    leftPad + (idx / (sorted.length - 1)) * plotW;
   const getY = (val: number) =>
     topPad + plotH - ((val - minVal) / span) * plotH;
 
@@ -126,16 +161,18 @@ function TrendChart({
   const targetY = metric === "weightKg" ? getY(targetWeightKg) : null;
 
   return (
-    <div className="w-full overflow-x-auto">
+    <div ref={containerRef} className="w-full">
       <svg
+        width={width}
+        height={height}
         viewBox={`0 0 ${width} ${height}`}
-        className="w-full h-56 select-none"
+        className="w-full h-[220px] block select-none"
         role="img"
         aria-label="Progress trend chart"
       >
         <defs>
           <linearGradient id="progressAreaGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#10b981" stopOpacity="0.28" />
+            <stop offset="0%" stopColor="#10b981" stopOpacity="0.25" />
             <stop offset="100%" stopColor="#10b981" stopOpacity="0.01" />
           </linearGradient>
         </defs>
@@ -154,8 +191,8 @@ function TrendChart({
               x={leftPad - 8}
               y={tick.y + 4}
               textAnchor="end"
-              fill="#71717a"
-              fontSize="10"
+              fill="#a1a1aa"
+              fontSize="11"
             >
               {tick.label}
             </text>
@@ -175,10 +212,10 @@ function TrendChart({
             />
             <text
               x={width - rightPad}
-              y={targetY - 5}
+              y={Math.max(12, targetY - 6)}
               textAnchor="end"
-              fill="#34d399"
-              fontSize="10"
+              fill="#6ee7b7"
+              fontSize="11"
               fontWeight="500"
             >
               Goal: {targetWeightKg} kg
@@ -186,26 +223,22 @@ function TrendChart({
           </g>
         )}
 
-        {sorted.length > 1 && (
-          <>
-            <polygon points={areaPoints} fill="url(#progressAreaGrad)" />
-            <polyline
-              fill="none"
-              stroke="#10b981"
-              strokeWidth="2.25"
-              strokeLinejoin="round"
-              strokeLinecap="round"
-              points={points}
-            />
-          </>
-        )}
+        <polygon points={areaPoints} fill="url(#progressAreaGrad)" />
+        <polyline
+          fill="none"
+          stroke="#10b981"
+          strokeWidth="2.25"
+          strokeLinejoin="round"
+          strokeLinecap="round"
+          points={points}
+        />
 
         {sorted.map((entry, idx) => {
           const cx = getX(idx);
           const cy = getY(Number(entry[metric]));
           const val = entry[metric];
           const showLabel =
-            sorted.length <= 7 ||
+            sorted.length <= 6 ||
             idx === 0 ||
             idx === sorted.length - 1 ||
             idx === Math.floor(sorted.length / 2);
@@ -228,9 +261,15 @@ function TrendChart({
                 <text
                   x={cx}
                   y={height - 10}
-                  textAnchor="middle"
+                  textAnchor={
+                    idx === 0
+                      ? "start"
+                      : idx === sorted.length - 1
+                      ? "end"
+                      : "middle"
+                  }
                   fill="#a1a1aa"
-                  fontSize="10"
+                  fontSize="11"
                 >
                   {formatShortDate(entry.recordedAt)}
                 </text>
@@ -273,6 +312,8 @@ export default function ProgressReport({
   const [caloriesLogged, setCaloriesLogged] = useState("");
   const [workoutDone, setWorkoutDone] = useState(true);
   const [notes, setNotes] = useState("");
+
+  const hasTrend = summary.totalCheckIns >= 2;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -347,74 +388,61 @@ export default function ProgressReport({
   };
 
   return (
-    <div className="space-y-5 max-w-5xl mx-auto pb-10">
+    <div className="space-y-6 max-w-5xl mx-auto w-full pb-4">
       {/* Header */}
-      <div className="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-semibold text-white tracking-tight">
-            Progress Report
-          </h2>
-          <p className="text-xs text-zinc-400 mt-0.5">
-            Private to {profile.name} · {summary.totalCheckIns} check-ins recorded
-          </p>
-        </div>
+      <Card padding="md">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 className="text-xl font-semibold text-white tracking-tight">
+              Progress Report
+            </h2>
+            <p className="text-xs text-zinc-400 mt-1">
+              Private to {profile.name} ·{" "}
+              {pluralize(summary.totalCheckIns, "check-in")} recorded
+            </p>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2 print:hidden">
-          <button
-            type="button"
-            onClick={() => setShowLogForm(!showLogForm)}
-            className="h-9 px-3.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" /> Log check-in
-          </button>
-          <button
-            type="button"
-            onClick={handleDownloadCsv}
-            className="h-9 px-3 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded-xl text-xs font-medium border border-zinc-700 inline-flex items-center gap-1.5 transition cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" /> CSV
-          </button>
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="h-9 px-3 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded-xl text-xs font-medium border border-zinc-700 inline-flex items-center gap-1.5 transition cursor-pointer"
-          >
-            <Printer className="w-3.5 h-3.5" /> Print
-          </button>
-          <button
-            type="button"
-            onClick={onAskAIProgress}
-            className="h-9 px-3 bg-zinc-950 hover:bg-zinc-800 text-emerald-300 rounded-xl text-xs font-medium border border-zinc-800 inline-flex items-center gap-1.5 transition cursor-pointer"
-          >
-            <MessageSquare className="w-3.5 h-3.5" /> Coach review
-          </button>
+          <div className="flex flex-wrap items-center gap-2 print:hidden">
+            <Button
+              variant={showLogForm ? "secondary" : "primary"}
+              size="sm"
+              onClick={() => setShowLogForm(!showLogForm)}
+            >
+              <Plus className="w-3.5 h-3.5" />{" "}
+              {showLogForm ? "Close form" : "Log check-in"}
+            </Button>
+            <Button variant="secondary" size="sm" onClick={handleDownloadCsv}>
+              <Download className="w-3.5 h-3.5" /> CSV
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => window.print()}>
+              <Printer className="w-3.5 h-3.5" /> Print
+            </Button>
+            <Button variant="ghost" size="sm" onClick={onAskAIProgress}>
+              <MessageSquare className="w-3.5 h-3.5 text-emerald-400" /> Coach review
+            </Button>
+          </div>
         </div>
-      </div>
+      </Card>
 
       {/* Log Check-In Form */}
       {showLogForm && (
-        <form
-          onSubmit={handleSubmit}
-          className="bg-zinc-900/90 border border-emerald-500/40 rounded-2xl p-5 space-y-4 print:hidden"
-        >
-          <h3 className="text-sm font-semibold text-white">Log check-in</h3>
+        <Card padding="md" className="border-emerald-500/40 print:hidden">
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <h3 className="text-sm font-semibold text-white">Log check-in</h3>
 
-          {formError && (
-            <div className="p-3 rounded-xl bg-red-950/60 border border-red-500/30 text-xs text-red-200">
-              {formError}
-            </div>
-          )}
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div>
-              <label
-                htmlFor="checkin-weight"
-                className="block text-xs font-medium text-zinc-300 mb-1"
+            {formError && (
+              <div
+                role="alert"
+                className="p-3 rounded-xl bg-red-950/60 border border-red-500/40 text-xs text-red-200"
               >
-                Weight (kg)
-              </label>
-              <input
+                {formError}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <Input
                 id="checkin-weight"
+                label="Weight (kg)"
                 type="number"
                 step="0.1"
                 required
@@ -422,259 +450,199 @@ export default function ProgressReport({
                 max={350}
                 value={weightKg}
                 onChange={(e) => setWeightKg(e.target.value)}
-                className="w-full h-9 bg-zinc-950 border border-zinc-800 rounded-xl px-3 text-sm text-white tabular-nums"
+                className="tabular-nums"
               />
-            </div>
 
-            <div>
-              <label
-                htmlFor="checkin-date"
-                className="block text-xs font-medium text-zinc-300 mb-1"
-              >
-                Date
-              </label>
-              <input
+              <Input
                 id="checkin-date"
+                label="Date"
                 type="date"
                 required
                 max={new Date().toISOString().slice(0, 10)}
                 value={recordedDate}
                 onChange={(e) => setRecordedDate(e.target.value)}
-                className="w-full h-9 bg-zinc-950 border border-zinc-800 rounded-xl px-3 text-sm text-white [color-scheme:dark]"
+                className="[color-scheme:dark]"
               />
-            </div>
 
-            <div>
-              <label
-                htmlFor="checkin-calories"
-                className="block text-xs font-medium text-zinc-300 mb-1"
-              >
-                Calories (optional)
-              </label>
-              <input
+              <Input
                 id="checkin-calories"
+                label="Calories (optional)"
                 type="number"
                 min={300}
                 max={12000}
                 placeholder={`${stats.targetCalories}`}
                 value={caloriesLogged}
                 onChange={(e) => setCaloriesLogged(e.target.value)}
-                className="w-full h-9 bg-zinc-950 border border-zinc-800 rounded-xl px-3 text-sm text-white tabular-nums"
+                className="tabular-nums"
               />
+
+              <div className="flex items-end pb-2">
+                <label className="flex items-center gap-2 text-xs text-zinc-200 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={workoutDone}
+                    onChange={(e) => setWorkoutDone(e.target.checked)}
+                    className="w-4 h-4 accent-emerald-500 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  />
+                  Workout completed
+                </label>
+              </div>
             </div>
 
-            <div className="flex items-end pb-2">
-              <label className="flex items-center gap-2 text-xs text-zinc-200 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={workoutDone}
-                  onChange={(e) => setWorkoutDone(e.target.checked)}
-                  className="w-4 h-4 accent-emerald-500 rounded"
-                />
-                Workout completed
-              </label>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-3 gap-3">
-            <div>
-              <label
-                htmlFor="checkin-waist"
-                className="block text-[11px] font-medium text-zinc-400 mb-1"
-              >
-                Waist cm (opt.)
-              </label>
-              <input
+            <div className="grid grid-cols-3 gap-2 sm:gap-4">
+              <Input
                 id="checkin-waist"
+                label="Waist (cm, opt.)"
                 type="number"
                 step="0.1"
                 value={waistCm}
                 onChange={(e) => setWaistCm(e.target.value)}
                 placeholder="82"
-                className="w-full h-9 bg-zinc-950 border border-zinc-800 rounded-xl px-3 text-xs text-white tabular-nums"
+                className="tabular-nums"
               />
-            </div>
-            <div>
-              <label
-                htmlFor="checkin-neck"
-                className="block text-[11px] font-medium text-zinc-400 mb-1"
-              >
-                Neck cm (opt.)
-              </label>
-              <input
+              <Input
                 id="checkin-neck"
+                label="Neck (cm, opt.)"
                 type="number"
                 step="0.1"
                 value={neckCm}
                 onChange={(e) => setNeckCm(e.target.value)}
                 placeholder="38"
-                className="w-full h-9 bg-zinc-950 border border-zinc-800 rounded-xl px-3 text-xs text-white tabular-nums"
+                className="tabular-nums"
               />
-            </div>
-            <div>
-              <label
-                htmlFor="checkin-hip"
-                className="block text-[11px] font-medium text-zinc-400 mb-1"
-              >
-                Hip cm (opt.)
-              </label>
-              <input
+              <Input
                 id="checkin-hip"
+                label="Hip (cm, opt.)"
                 type="number"
                 step="0.1"
                 value={hipCm}
                 onChange={(e) => setHipCm(e.target.value)}
                 placeholder="95"
-                className="w-full h-9 bg-zinc-950 border border-zinc-800 rounded-xl px-3 text-xs text-white tabular-nums"
+                className="tabular-nums"
               />
             </div>
-          </div>
 
-          <div>
-            <label
-              htmlFor="checkin-notes"
-              className="block text-xs font-medium text-zinc-300 mb-1"
-            >
-              Notes
-            </label>
-            <input
+            <Input
               id="checkin-notes"
+              label="Notes"
               type="text"
               maxLength={500}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Sleep, energy, training notes..."
-              className="w-full h-9 bg-zinc-950 border border-zinc-800 rounded-xl px-3 text-xs text-white"
             />
-          </div>
 
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setShowLogForm(false)}
-              className="h-9 px-4 text-xs text-zinc-400 hover:text-white cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="h-9 px-4 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-xl text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Check className="w-3.5 h-3.5" />
-              {submitting ? "Saving..." : "Save check-in"}
-            </button>
-          </div>
-        </form>
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setShowLogForm(false)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary" size="sm" disabled={submitting}>
+                <Check className="w-3.5 h-3.5" />
+                {submitting ? "Saving..." : "Save check-in"}
+              </Button>
+            </div>
+          </form>
+        </Card>
       )}
 
-      {/* Summary KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 tabular-nums">
-        <div className="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-5">
-          <span className="text-xs font-medium text-zinc-400">
-            Current weight
-          </span>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-semibold text-white">
-              {summary.currentWeightKg} kg
-            </span>
-            <span className="text-xs font-medium text-emerald-400 inline-flex items-center gap-0.5">
-              {summary.weightDeltaKg > 0 ? (
-                <TrendingUp className="w-3.5 h-3.5" />
-              ) : (
-                <TrendingDown className="w-3.5 h-3.5" />
-              )}
-              {summary.weightDeltaKg >= 0 ? "+" : ""}
-              {summary.weightDeltaKg} kg
-            </span>
-          </div>
-          <p className="text-[11px] text-zinc-400 mt-1">
-            Start {summary.startWeightKg} kg → Target {summary.targetWeightKg} kg
-          </p>
-        </div>
+      {/* Summary KPI Tiles */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatTile
+          label="Current weight"
+          value={summary.currentWeightKg}
+          unit="kg"
+          badge={
+            hasTrend ? (
+              <span className="text-xs font-medium text-emerald-400 inline-flex items-center gap-0.5">
+                {summary.weightDeltaKg > 0 ? (
+                  <TrendingUp className="w-3.5 h-3.5" />
+                ) : (
+                  <TrendingDown className="w-3.5 h-3.5" />
+                )}
+                {summary.weightDeltaKg >= 0 ? "+" : ""}
+                {summary.weightDeltaKg} kg
+              </span>
+            ) : undefined
+          }
+          subtext={
+            hasTrend
+              ? `Start ${summary.startWeightKg} kg → Target ${summary.targetWeightKg} kg`
+              : "Log one more check-in to see your trend"
+          }
+        />
 
-        <div className="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-5">
-          <div className="flex items-center justify-between text-zinc-400">
-            <span className="text-xs font-medium">Goal progress</span>
-            <Target className="w-4 h-4 text-emerald-400" />
-          </div>
-          <div className="mt-2 text-2xl font-semibold text-white">
-            {summary.goalCompletionPct}%
-          </div>
-          <div className="w-full h-1.5 bg-zinc-950 rounded-full overflow-hidden mt-2.5 border border-zinc-800">
-            <div
-              style={{ width: `${summary.goalCompletionPct}%` }}
-              className="h-full bg-emerald-500"
-            />
-          </div>
-          <p className="text-[11px] text-zinc-400 mt-1.5">
-            {Math.abs(summary.remainingToGoalKg)} kg remaining
-          </p>
-        </div>
+        <StatTile
+          label="Goal progress"
+          value={hasTrend ? `${summary.goalCompletionPct}%` : "—"}
+          icon={<Target className="w-4 h-4" />}
+          subtext={
+            hasTrend ? (
+              <div className="space-y-1.5">
+                <div className="w-full h-1.5 bg-[#09090b] rounded-full overflow-hidden border border-zinc-800">
+                  <div
+                    style={{ width: `${summary.goalCompletionPct}%` }}
+                    className="h-full bg-emerald-500"
+                  />
+                </div>
+                <div>{Math.abs(summary.remainingToGoalKg)} kg remaining</div>
+              </div>
+            ) : (
+              "Log one more check-in to see your trend"
+            )
+          }
+        />
 
-        <div className="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-5">
-          <span className="text-xs font-medium text-zinc-400">Body fat</span>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-semibold text-white">
-              {stats.bodyFatPct}%
-            </span>
-            <span className="text-xs font-medium text-zinc-300">
-              ({summary.bodyFatDelta >= 0 ? "+" : ""}
-              {summary.bodyFatDelta}%)
-            </span>
-          </div>
-          <p className="text-[11px] text-zinc-400 mt-1">
-            Lean {stats.leanBodyMassKg} kg · BMI {summary.bmiDelta >= 0 ? "+" : ""}
-            {summary.bmiDelta}
-          </p>
-        </div>
+        <StatTile
+          label="Body fat"
+          value={`${stats.bodyFatPct}%`}
+          badge={
+            hasTrend ? (
+              <span className="text-xs font-medium text-zinc-300">
+                {summary.bodyFatDelta >= 0 ? "+" : ""}
+                {summary.bodyFatDelta}%
+              </span>
+            ) : undefined
+          }
+          subtext={
+            hasTrend
+              ? `Lean ${stats.leanBodyMassKg} kg · BMI ${
+                  summary.bmiDelta >= 0 ? "+" : ""
+                }${summary.bmiDelta}`
+              : "Log one more check-in to see your trend"
+          }
+        />
 
-        <div className="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-5">
-          <div className="flex items-center justify-between text-zinc-400">
-            <span className="text-xs font-medium">Workouts logged</span>
-            <Activity className="w-4 h-4 text-emerald-400" />
-          </div>
-          <div className="mt-2 text-2xl font-semibold text-white">
-            {summary.workoutsCompleted}{" "}
-            <span className="text-xs font-normal text-zinc-400">
-              / {summary.totalCheckIns} entries
-            </span>
-          </div>
-          <p className="text-[11px] text-zinc-400 mt-1">
-            Across saved check-ins
-          </p>
-        </div>
+        <StatTile
+          label="Workouts logged"
+          value={summary.workoutsCompleted}
+          unit={`/ ${pluralize(summary.totalCheckIns, "entry", "entries")}`}
+          icon={<Activity className="w-4 h-4" />}
+          subtext={`${pluralize(summary.workoutsCompleted, "workout")} completed`}
+        />
       </div>
 
       {/* Trend Chart */}
-      <div className="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+      <Card padding="md">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
           <div>
             <h3 className="text-sm font-semibold text-white">Trend</h3>
-            <p className="text-xs text-zinc-400">
-              Recorded changes over time
+            <p className="text-xs text-zinc-400 mt-0.5">
+              {hasTrend
+                ? "Recorded changes over time"
+                : "Log one more check-in to see your trend"}
             </p>
           </div>
-          <div className="flex flex-wrap gap-1 bg-zinc-950 p-1 rounded-xl border border-zinc-800 print:hidden">
-            {[
-              { id: "weightKg", label: "Weight" },
-              { id: "bodyFatPct", label: "Body fat" },
-              { id: "bmi", label: "BMI" },
-              { id: "targetCalories", label: "Calories" },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setChartMetric(tab.id as ChartMetric)}
-                className={`px-3 py-1 rounded-lg text-xs font-medium transition cursor-pointer ${
-                  chartMetric === tab.id
-                    ? "bg-zinc-800 text-white"
-                    : "text-zinc-400 hover:text-zinc-200"
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+          <div className="print:hidden">
+            <Tabs
+              options={CHART_TABS}
+              value={chartMetric}
+              onChange={setChartMetric}
+              ariaLabel="Trend metric"
+            />
           </div>
         </div>
 
@@ -683,12 +651,12 @@ export default function ProgressReport({
           metric={chartMetric}
           targetWeightKg={profile.targetWeightKg}
         />
-      </div>
+      </Card>
 
       {/* Check-In History Table */}
-      <div className="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-5 overflow-hidden">
+      <Card padding="md" className="overflow-hidden">
         <h3 className="text-sm font-semibold text-white mb-4">
-          Check-in history
+          Check-in history ({pluralize(entries.length, "entry", "entries")})
         </h3>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs tabular-nums">
@@ -704,9 +672,9 @@ export default function ProgressReport({
                 <th className="py-2.5 text-right print:hidden"></th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-800/70">
+            <tbody className="divide-y divide-zinc-800">
               {entries.map((entry) => (
-                <tr key={entry.id} className="hover:bg-zinc-950/50">
+                <tr key={entry.id} className="hover:bg-[#09090b]/60">
                   <td className="py-3 pr-4 text-zinc-200 whitespace-nowrap font-medium">
                     {formatShortDate(entry.recordedAt)}
                   </td>
@@ -722,14 +690,14 @@ export default function ProgressReport({
                   </td>
                   <td className="py-3 pr-4">
                     {entry.workoutDone ? (
-                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/25 text-[10px] font-medium">
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-medium">
                         Completed
                       </span>
                     ) : (
-                      <span className="text-zinc-500">Rest</span>
+                      <span className="text-zinc-400">Rest</span>
                     )}
                   </td>
-                  <td className="py-3 pr-4 text-zinc-400 max-w-xs truncate">
+                  <td className="py-3 pr-4 text-zinc-300 max-w-xs truncate">
                     {entry.notes || "—"}
                   </td>
                   <td className="py-3 text-right print:hidden">
@@ -738,7 +706,10 @@ export default function ProgressReport({
                         type="button"
                         onClick={() => onDeleteEntry(entry.id)}
                         title="Delete entry"
-                        className="p-1.5 text-zinc-500 hover:text-red-400 rounded-lg hover:bg-red-950/40 transition cursor-pointer"
+                        aria-label={`Delete check-in from ${formatShortDate(
+                          entry.recordedAt
+                        )}`}
+                        className="p-1.5 text-zinc-400 hover:text-red-300 rounded-lg hover:bg-red-950/60 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -749,7 +720,7 @@ export default function ProgressReport({
             </tbody>
           </table>
         </div>
-      </div>
+      </Card>
     </div>
   );
 }

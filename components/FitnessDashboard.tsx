@@ -2,6 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { UserProfile, BiometricStats } from "../types/fitness";
+import { Card } from "./ui/Card";
+import { Button } from "./ui/Button";
+import { Input } from "./ui/Input";
+import { StatTile } from "./ui/StatTile";
 import {
   Activity,
   ArrowUpRight,
@@ -10,6 +14,7 @@ import {
   Edit3,
   Flame,
   Percent,
+  Scale,
   Zap,
 } from "lucide-react";
 
@@ -40,6 +45,7 @@ export default function FitnessDashboard({
   const [quickWeight, setQuickWeight] = useState(profile.weightKg.toString());
   const [savingWeight, setSavingWeight] = useState(false);
   const [showSavedFeedback, setShowSavedFeedback] = useState(false);
+  const [weightError, setWeightError] = useState<string | null>(null);
 
   useEffect(() => {
     setQuickWeight(profile.weightKg.toString());
@@ -47,29 +53,37 @@ export default function FitnessDashboard({
 
   const handleQuickWeightSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setWeightError(null);
     const val = parseFloat(quickWeight);
-    if (!isNaN(val) && val >= 25 && val <= 350 && !savingWeight) {
-      setSavingWeight(true);
-      try {
-        await onQuickWeightUpdate(val);
-        setShowSavedFeedback(true);
-        setTimeout(() => setShowSavedFeedback(false), 2200);
-      } finally {
-        setSavingWeight(false);
-      }
+    if (isNaN(val) || val < 25 || val > 350) {
+      setWeightError("Enter a weight between 25 and 350 kg.");
+      return;
+    }
+    if (savingWeight) return;
+    setSavingWeight(true);
+    try {
+      await onQuickWeightUpdate(val);
+      setShowSavedFeedback(true);
+      setTimeout(() => setShowSavedFeedback(false), 2200);
+    } catch (err) {
+      setWeightError(
+        err instanceof Error ? err.message : "Unable to save weight."
+      );
+    } finally {
+      setSavingWeight(false);
     }
   };
 
   const getBmiBadgeClass = (category: BiometricStats["bmiCategory"]) => {
     switch (category) {
       case "Underweight":
-        return "text-amber-300 bg-amber-500/10 border-amber-500/25";
+        return "text-amber-200 bg-amber-500/15 border-amber-500/40";
       case "Normal weight":
-        return "text-emerald-300 bg-emerald-500/10 border-emerald-500/25";
+        return "text-emerald-200 bg-emerald-500/15 border-emerald-500/40";
       case "Overweight":
-        return "text-orange-300 bg-orange-500/10 border-orange-500/25";
+        return "text-orange-200 bg-orange-500/15 border-orange-500/40";
       case "Obesity":
-        return "text-red-300 bg-red-500/10 border-red-500/25";
+        return "text-red-200 bg-red-500/15 border-red-500/40";
     }
   };
 
@@ -81,305 +95,313 @@ export default function FitnessDashboard({
   );
   const fatsPct = Math.max(0, 100 - proteinPct - carbsPct);
 
+  const bodyFatSourceLabel =
+    stats.bodyFatMethod === "navy" ? "U.S. Navy" : "Estimated from BMI";
+
   return (
-    <div className="space-y-5 max-w-5xl mx-auto pb-10">
+    <div className="space-y-6 max-w-5xl mx-auto w-full pb-4">
       {/* Header Summary Card */}
-      <div className="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-5 sm:p-6">
+      <Card padding="md">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
+          <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/25 font-medium">
+              <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-medium">
                 {GOAL_LABELS[profile.fitnessGoal]}
               </span>
-              <span className="text-zinc-400">
-                {profile.gender === "male" ? "Male" : "Female"} · {profile.age} yrs · {profile.heightCm} cm
+              <span className="text-zinc-300">
+                {profile.gender === "male" ? "Male" : "Female"} · {profile.age}{" "}
+                yrs · {profile.heightCm} cm
               </span>
             </div>
-            <h2 className="text-xl sm:text-2xl font-semibold text-white tracking-tight mt-2">
+            <h2 className="text-xl sm:text-2xl font-semibold text-white tracking-tight">
               {profile.name}&apos;s Overview
             </h2>
-            <p className="text-xs sm:text-sm text-zinc-400 mt-0.5 tabular-nums">
-              Daily target: <span className="text-zinc-200 font-medium">{stats.targetCalories} kcal</span> · Protein: <span className="text-zinc-200 font-medium">{stats.macros.proteinGrams} g</span>
+            <p className="text-xs sm:text-sm text-zinc-400 tabular-nums">
+              Daily target:{" "}
+              <span className="text-zinc-100 font-medium">
+                {stats.targetCalories} kcal
+              </span>{" "}
+              · Protein:{" "}
+              <span className="text-zinc-100 font-medium">
+                {stats.macros.proteinGrams} g
+              </span>
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              onClick={onOpenReport}
-              className="h-9 px-3.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-100 rounded-xl text-xs font-medium border border-zinc-700 transition inline-flex items-center gap-1.5 cursor-pointer"
-            >
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" size="sm" onClick={onOpenReport}>
               Progress report <ArrowUpRight className="w-3.5 h-3.5 text-emerald-400" />
-            </button>
-            <button
-              onClick={onEditProfile}
-              className="h-9 px-3.5 bg-zinc-950 hover:bg-zinc-800 text-zinc-300 hover:text-white rounded-xl text-xs font-medium border border-zinc-800 transition inline-flex items-center gap-1.5 cursor-pointer"
-            >
+            </Button>
+            <Button variant="ghost" size="sm" onClick={onEditProfile}>
               <Edit3 className="w-3.5 h-3.5" /> Edit profile
-            </button>
+            </Button>
           </div>
         </div>
 
-        <div className="mt-5 pt-4 border-t border-zinc-800/80 grid grid-cols-3 gap-4 text-xs tabular-nums">
+        <div className="mt-6 pt-4 border-t border-zinc-800 grid grid-cols-3 gap-4 text-xs tabular-nums">
           <div>
-            <span className="text-zinc-500 block">Current weight</span>
-            <span className="text-sm font-semibold text-white mt-0.5 block">
+            <span className="text-zinc-400 block">Current weight</span>
+            <span className="text-sm font-semibold text-white mt-1 block">
               {profile.weightKg} kg
             </span>
           </div>
           <div>
-            <span className="text-zinc-500 block">Target weight</span>
-            <span className="text-sm font-semibold text-white mt-0.5 block">
+            <span className="text-zinc-400 block">Target weight</span>
+            <span className="text-sm font-semibold text-white mt-1 block">
               {profile.targetWeightKg} kg
             </span>
           </div>
           <div>
-            <span className="text-zinc-500 block">Healthy weight range</span>
-            <span className="text-sm font-semibold text-white mt-0.5 block">
+            <span className="text-zinc-400 block">Healthy weight range</span>
+            <span className="text-sm font-semibold text-white mt-1 block">
               {stats.idealWeightRange.min} – {stats.idealWeightRange.max} kg
             </span>
           </div>
         </div>
-      </div>
+      </Card>
 
-      {/* 4 Core KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-5">
-          <div className="flex items-center justify-between text-zinc-400">
-            <span className="text-xs font-medium">Daily target</span>
-            <Flame className="w-4 h-4 text-amber-400" />
-          </div>
-          <div className="mt-2.5 text-2xl font-semibold text-white tabular-nums">
-            {stats.targetCalories}{" "}
-            <span className="text-xs font-normal text-zinc-400">kcal/day</span>
-          </div>
-          <p className="text-[11px] text-zinc-400 mt-1">
-            {profile.fitnessGoal === "fat_loss" && "450 kcal daily deficit"}
-            {profile.fitnessGoal === "muscle_gain" && "300 kcal lean surplus"}
-            {profile.fitnessGoal === "maintenance" && "Matches maintenance"}
-            {profile.fitnessGoal === "endurance" && "150 kcal endurance fueling"}
-          </p>
-        </div>
-
-        <div className="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-5">
-          <div className="flex items-center justify-between text-zinc-400">
-            <span className="text-xs font-medium">Maintenance (TDEE)</span>
-            <Zap className="w-4 h-4 text-emerald-400" />
-          </div>
-          <div className="mt-2.5 text-2xl font-semibold text-white tabular-nums">
-            {stats.tdee}{" "}
-            <span className="text-xs font-normal text-zinc-400">kcal/day</span>
-          </div>
-          <p className="text-[11px] text-zinc-400 mt-1 tabular-nums">
-            Resting BMR: {stats.bmr} kcal
-          </p>
-        </div>
-
-        <div className="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-5">
-          <div className="flex items-center justify-between text-zinc-400">
-            <span className="text-xs font-medium">BMI</span>
-            <Activity className="w-4 h-4 text-sky-400" />
-          </div>
-          <div className="mt-2.5 flex items-baseline gap-2">
-            <span className="text-2xl font-semibold text-white tabular-nums">
-              {stats.bmi}
-            </span>
-            <span
-              className={`text-[10px] font-medium px-2 py-0.5 rounded-full border ${getBmiBadgeClass(
-                stats.bmiCategory
-              )}`}
-            >
-              {stats.bmiCategory}
-            </span>
-          </div>
-          <p className="text-[11px] text-zinc-400 mt-1">
-            Standard range: 18.5 – 24.9
-          </p>
-        </div>
-
-        <div className="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-5">
-          <div className="flex items-center justify-between text-zinc-400">
-            <span className="text-xs font-medium">Body fat</span>
-            <Percent className="w-4 h-4 text-teal-400" />
-          </div>
-          <div className="mt-2.5 flex items-baseline gap-2">
-            <span className="text-2xl font-semibold text-white tabular-nums">
-              {stats.bodyFatPct}%
-            </span>
-            <span className="text-[11px] text-zinc-400">
-              {stats.bodyFatMethod === "navy" ? "U.S. Navy" : "BMI estimate"}
-            </span>
-          </div>
-          <p className="text-[11px] text-zinc-400 mt-1 tabular-nums">
-            Lean {stats.leanBodyMassKg} kg · Fat {stats.fatMassKg} kg
-          </p>
-        </div>
-      </div>
-
-      {/* Macros & Quick Check-In */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="lg:col-span-2 bg-zinc-900/90 border border-zinc-800 rounded-2xl p-5">
-          <div className="flex items-center justify-between">
+      {/* Dedicated Quick Weight Check-In Card near the top */}
+      <Card padding="sm">
+        <form
+          onSubmit={handleQuickWeightSubmit}
+          className="flex flex-col sm:flex-row sm:items-end justify-between gap-4"
+        >
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 rounded-xl bg-[#09090b] border border-zinc-800 flex items-center justify-center text-emerald-400 flex-shrink-0 mt-0.5">
+              <Scale className="w-4 h-4" />
+            </div>
             <div>
               <h3 className="text-sm font-semibold text-white">
-                Daily macronutrients
+                Quick weight check-in
               </h3>
               <p className="text-xs text-zinc-400 mt-0.5">
-                Calculated for {profile.weightKg} kg bodyweight ({GOAL_LABELS[profile.fitnessGoal].toLowerCase()})
+                Saves a timestamped check-in to your Progress report and recalculates your targets.
               </p>
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-3 mt-4 tabular-nums">
-            <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-3.5">
-              <span className="text-xs font-medium text-rose-400">Protein</span>
-              <div className="text-xl font-semibold text-white mt-1">
-                {stats.macros.proteinGrams} g
-              </div>
-              <span className="text-[11px] text-zinc-400">
-                {stats.macros.proteinKcal} kcal ({proteinPct}%)
-              </span>
-            </div>
-
-            <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-3.5">
-              <span className="text-xs font-medium text-amber-400">Carbs</span>
-              <div className="text-xl font-semibold text-white mt-1">
-                {stats.macros.carbsGrams} g
-              </div>
-              <span className="text-[11px] text-zinc-400">
-                {stats.macros.carbsKcal} kcal ({carbsPct}%)
-              </span>
-            </div>
-
-            <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-3.5">
-              <span className="text-xs font-medium text-emerald-400">Fats</span>
-              <div className="text-xl font-semibold text-white mt-1">
-                {stats.macros.fatsGrams} g
-              </div>
-              <span className="text-[11px] text-zinc-400">
-                {stats.macros.fatsKcal} kcal ({fatsPct}%)
-              </span>
-            </div>
-          </div>
-
-          <div className="w-full bg-zinc-950 h-2 rounded-full overflow-hidden flex mt-4 border border-zinc-800">
-            <div style={{ width: `${proteinPct}%` }} className="bg-rose-500 h-full" />
-            <div style={{ width: `${carbsPct}%` }} className="bg-amber-500 h-full" />
-            <div style={{ width: `${fatsPct}%` }} className="bg-emerald-500 h-full" />
-          </div>
-        </div>
-
-        {/* Hydration & Quick Weight Check-In */}
-        <div className="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-5 flex flex-col justify-between space-y-4">
-          <div>
-            <div className="flex items-center justify-between text-zinc-400">
-              <span className="text-xs font-medium">Daily hydration</span>
-              <Droplet className="w-4 h-4 text-sky-400" />
-            </div>
-            <div className="text-2xl font-semibold text-white mt-2 tabular-nums">
-              {stats.waterLiters}{" "}
-              <span className="text-xs font-normal text-zinc-400">L / day</span>
-            </div>
-            <p className="text-[11px] text-zinc-400 mt-1">
-              Approx. {Math.round(stats.waterLiters * 4)} glasses
-            </p>
-          </div>
-
-          <div className="pt-4 border-t border-zinc-800">
-            <label
-              htmlFor="quick-weight-input"
-              className="text-xs font-medium text-zinc-300 block mb-1.5"
-            >
-              Quick weight check-in (kg)
-            </label>
-            <form onSubmit={handleQuickWeightSubmit} className="flex gap-2">
-              <input
+          <div className="flex items-end gap-2 w-full sm:w-auto">
+            <div className="flex-1 sm:w-36">
+              <Input
                 id="quick-weight-input"
+                label="Weight (kg)"
                 type="number"
                 step="0.1"
                 min={25}
                 max={350}
                 value={quickWeight}
                 onChange={(e) => setQuickWeight(e.target.value)}
-                className="w-full h-9 bg-zinc-950 border border-zinc-800 rounded-xl px-3 text-xs text-white tabular-nums focus:outline-none focus:border-emerald-500"
+                className="tabular-nums"
               />
-              <button
-                type="submit"
-                disabled={savingWeight}
-                className="h-9 px-3.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-xl text-xs font-medium transition inline-flex items-center gap-1 cursor-pointer flex-shrink-0"
-              >
-                {showSavedFeedback ? (
-                  <>
-                    <Check className="w-3.5 h-3.5" /> Saved
-                  </>
-                ) : savingWeight ? (
-                  "Saving..."
-                ) : (
-                  "Save"
-                )}
-              </button>
-            </form>
-            <p className="text-[11px] text-zinc-500 mt-1.5">
-              Adds a new timestamped entry to your Progress report.
+            </div>
+            <Button
+              type="submit"
+              variant="primary"
+              size="md"
+              disabled={savingWeight}
+            >
+              {showSavedFeedback ? (
+                <>
+                  <Check className="w-4 h-4" /> Saved
+                </>
+              ) : savingWeight ? (
+                "Saving..."
+              ) : (
+                "Save weight"
+              )}
+            </Button>
+          </div>
+        </form>
+        {weightError && (
+          <p role="alert" className="text-xs text-red-300 mt-2">
+            {weightError}
+          </p>
+        )}
+      </Card>
+
+      {/* 4 Core KPI StatTiles */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatTile
+          label="Daily target"
+          value={stats.targetCalories}
+          unit="kcal/day"
+          icon={<Flame className="w-4 h-4" />}
+          subtext={
+            <>
+              {profile.fitnessGoal === "fat_loss" && "450 kcal daily deficit"}
+              {profile.fitnessGoal === "muscle_gain" && "300 kcal lean surplus"}
+              {profile.fitnessGoal === "maintenance" && "Matches maintenance"}
+              {profile.fitnessGoal === "endurance" && "150 kcal endurance fueling"}
+            </>
+          }
+        />
+
+        <StatTile
+          label="Maintenance (TDEE)"
+          value={stats.tdee}
+          unit="kcal/day"
+          icon={<Zap className="w-4 h-4" />}
+          subtext={`Resting BMR: ${stats.bmr} kcal`}
+        />
+
+        <StatTile
+          label="BMI"
+          value={stats.bmi}
+          icon={<Activity className="w-4 h-4" />}
+          badge={
+            <span
+              className={`text-[11px] font-medium px-2 py-0.5 rounded-full border ${getBmiBadgeClass(
+                stats.bmiCategory
+              )}`}
+            >
+              {stats.bmiCategory}
+            </span>
+          }
+          subtext="Standard range: 18.5 – 24.9"
+        />
+
+        <StatTile
+          label="Body fat"
+          value={`${stats.bodyFatPct}%`}
+          icon={<Percent className="w-4 h-4" />}
+          badge={
+            <span className="text-xs text-zinc-300">{bodyFatSourceLabel}</span>
+          }
+          subtext={`Lean ${stats.leanBodyMassKg} kg · Fat ${stats.fatMassKg} kg`}
+        />
+      </div>
+
+      {/* Macros & Separate Hydration Card */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <Card padding="md" className="lg:col-span-2">
+          <div>
+            <h3 className="text-sm font-semibold text-white">
+              Daily macronutrients
+            </h3>
+            <p className="text-xs text-zinc-400 mt-1">
+              Calculated for {profile.weightKg} kg bodyweight (
+              {GOAL_LABELS[profile.fitnessGoal].toLowerCase()})
             </p>
           </div>
-        </div>
+
+          <div className="grid grid-cols-3 gap-2 sm:gap-4 mt-4 tabular-nums">
+            <div className="bg-[#09090b] border border-zinc-800 rounded-xl p-4">
+              <span className="text-xs font-medium text-rose-300">Protein</span>
+              <div className="text-xl font-semibold text-white mt-1">
+                {stats.macros.proteinGrams} g
+              </div>
+              <span className="text-xs text-zinc-400">
+                {stats.macros.proteinKcal} kcal ({proteinPct}%)
+              </span>
+            </div>
+
+            <div className="bg-[#09090b] border border-zinc-800 rounded-xl p-4">
+              <span className="text-xs font-medium text-amber-300">Carbs</span>
+              <div className="text-xl font-semibold text-white mt-1">
+                {stats.macros.carbsGrams} g
+              </div>
+              <span className="text-xs text-zinc-400">
+                {stats.macros.carbsKcal} kcal ({carbsPct}%)
+              </span>
+            </div>
+
+            <div className="bg-[#09090b] border border-zinc-800 rounded-xl p-4">
+              <span className="text-xs font-medium text-emerald-300">Fats</span>
+              <div className="text-xl font-semibold text-white mt-1">
+                {stats.macros.fatsGrams} g
+              </div>
+              <span className="text-xs text-zinc-400">
+                {stats.macros.fatsKcal} kcal ({fatsPct}%)
+              </span>
+            </div>
+          </div>
+
+          <div className="w-full bg-[#09090b] h-2 rounded-full overflow-hidden flex mt-4 border border-zinc-800">
+            <div style={{ width: `${proteinPct}%` }} className="bg-rose-500 h-full" />
+            <div style={{ width: `${carbsPct}%` }} className="bg-amber-500 h-full" />
+            <div style={{ width: `${fatsPct}%` }} className="bg-emerald-500 h-full" />
+          </div>
+        </Card>
+
+        {/* Standalone Hydration Card */}
+        <Card padding="md" className="flex flex-col justify-between gap-4">
+          <div className="flex items-center justify-between text-zinc-400">
+            <span className="text-xs font-medium">Daily hydration</span>
+            <Droplet className="w-4 h-4 text-emerald-400" />
+          </div>
+          <div>
+            <div className="text-3xl font-semibold text-white tabular-nums">
+              {stats.waterLiters}{" "}
+              <span className="text-sm font-normal text-zinc-400">L / day</span>
+            </div>
+            <p className="text-xs text-zinc-400 mt-2">
+              Approximately {Math.round(stats.waterLiters * 4)} glasses of water per day based on your weight and activity level.
+            </p>
+          </div>
+          <div className="pt-4 border-t border-zinc-800 text-xs text-zinc-400 tabular-nums">
+            Activity multiplier target synced with {stats.tdee} kcal TDEE.
+          </div>
+        </Card>
       </div>
 
       {/* Quick Coach Prompts */}
-      <div className="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-5">
-        <h3 className="text-sm font-semibold text-white mb-3">
+      <Card padding="md">
+        <h3 className="text-sm font-semibold text-white mb-4">
           Ask your coach
         </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <button
+            type="button"
             onClick={() =>
               onAskAI(
                 `Based on my weight (${profile.weightKg}kg), height (${profile.heightCm}cm), body fat (${stats.bodyFatPct}%), and goal (${profile.fitnessGoal}), build a structured 4-day workout split with sets, reps, and progression.`
               )
             }
-            className="p-3.5 bg-zinc-950 hover:bg-zinc-800/70 border border-zinc-800 hover:border-zinc-700 rounded-xl text-left transition cursor-pointer"
+            className="p-4 bg-[#09090b] hover:bg-zinc-800 border border-zinc-800 hover:border-zinc-700 rounded-xl text-left transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
           >
             <div className="font-medium text-xs text-white">
               4-day training split
             </div>
-            <div className="text-[11px] text-zinc-400 mt-1">
+            <div className="text-xs text-zinc-400 mt-1">
               Matched to your goal and activity level
             </div>
           </button>
 
           <button
+            type="button"
             onClick={() =>
               onAskAI(
                 `Using my daily target of ${stats.targetCalories} kcal and ${stats.macros.proteinGrams}g protein (${profile.dietaryPreference} diet), plan a realistic 1-day menu.`
               )
             }
-            className="p-3.5 bg-zinc-950 hover:bg-zinc-800/70 border border-zinc-800 hover:border-zinc-700 rounded-xl text-left transition cursor-pointer"
+            className="p-4 bg-[#09090b] hover:bg-zinc-800 border border-zinc-800 hover:border-zinc-700 rounded-xl text-left transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
           >
             <div className="font-medium text-xs text-white">
               Daily meal plan ({stats.targetCalories} kcal)
             </div>
-            <div className="text-[11px] text-zinc-400 mt-1">
+            <div className="text-xs text-zinc-400 mt-1">
               Hits {stats.macros.proteinGrams} g protein target
             </div>
           </button>
 
           <button
+            type="button"
             onClick={() =>
               onAskAI(
                 `My current BMI is ${stats.bmi} and body fat is ${stats.bodyFatPct}% at ${profile.weightKg}kg. What is a realistic pace and plan to reach ${profile.targetWeightKg}kg?`
               )
             }
-            className="p-3.5 bg-zinc-950 hover:bg-zinc-800/70 border border-zinc-800 hover:border-zinc-700 rounded-xl text-left transition cursor-pointer"
+            className="p-4 bg-[#09090b] hover:bg-zinc-800 border border-zinc-800 hover:border-zinc-700 rounded-xl text-left transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
           >
             <div className="font-medium text-xs text-white">
               Timeline to {profile.targetWeightKg} kg
             </div>
-            <div className="text-[11px] text-zinc-400 mt-1">
+            <div className="text-xs text-zinc-400 mt-1">
               Weekly rate and calorie adjustments
             </div>
           </button>
         </div>
-      </div>
+      </Card>
     </div>
   );
 }

@@ -117,4 +117,5 @@ export interface UserSessionPayload {
   progressLogs: ProgressEntry[];
   progressSummary: ProgressSummary;
   chatMessages: ChatMessage[];
+  requiresPasswordSetup?: boolean;
 }

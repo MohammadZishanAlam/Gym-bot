@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
-import { getAuthenticatedUserId } from "../../../lib/auth";
+import {
+  clearSessionCookie,
+  getAuthenticatedUserId,
+} from "../../../lib/auth";
 import { getFullUserSessionData } from "../../../lib/repositories";
 import {
   handleApiError,
@@ -14,7 +17,10 @@ export async function GET() {
     if (!userId) return unauthorizedResponse();
 
     const sessionData = await getFullUserSessionData(userId);
-    if (!sessionData) return unauthorizedResponse("Account session not found.");
+    if (!sessionData) {
+      await clearSessionCookie();
+      return unauthorizedResponse("Account session not found.");
+    }
 
     return NextResponse.json(sessionData);
   } catch (err) {
