@@ -279,8 +279,27 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   const maxDob = new Date().toISOString().slice(0, 10);
 
   return (
-    <div className="min-h-screen bg-zinc-50 dark:bg-[#09090b] text-zinc-900 dark:text-zinc-100 flex flex-col justify-center items-center p-4 sm:p-6">
-      <div className="w-full max-w-[460px] space-y-4">
+    <div className="min-h-screen bg-zinc-50 dark:bg-[#09090b] text-zinc-900 dark:text-zinc-100 flex flex-col justify-center items-center p-4 sm:p-6 relative overflow-hidden">
+      {/* Atmospheric Gym Backdrop */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+      >
+        <img
+          src="/images/hero-dashboard-dark.jpg"
+          alt=""
+          className="hidden dark:block w-full h-full object-cover opacity-20 scale-105 blur-[1px]"
+        />
+        <img
+          src="/images/hero-dashboard-light.jpg"
+          alt=""
+          className="block dark:hidden w-full h-full object-cover opacity-20 scale-105 blur-[1px]"
+        />
+        <div className="absolute -top-24 left-1/4 w-[420px] h-[420px] rounded-full bg-emerald-500/15 blur-3xl" />
+        <div className="absolute inset-0 bg-gradient-to-b from-white/70 via-zinc-50/85 to-zinc-100/95 dark:from-[#09090b]/70 dark:via-[#09090b]/85 dark:to-[#09090b]/95" />
+      </div>
+
+      <div className="w-full max-w-[460px] space-y-4 relative z-10">
         {/* Brand Block + Theme Toggle */}
         <div className="flex items-center justify-between gap-4 px-1">
           <div className="flex items-center gap-4">

@@ -252,6 +252,7 @@ export async function createUserAccountWithBaseline(
     gender: input.gender,
     heightCm: input.heightCm,
     weightKg: input.weightKg,
+    targetWeightKg: input.targetWeightKg,
     activityLevel: input.activityLevel,
     fitnessGoal: input.fitnessGoal,
     neckCm: input.neckCm,
@@ -295,7 +296,7 @@ export async function createUserAccountWithBaseline(
       )
     `;
 
-    const welcomeMsg = `Welcome, ${input.name}. Your profile is saved (${input.weightKg} kg, ${input.heightCm} cm, BMI ${stats.bmi}).\n\nYour current daily target is ${stats.targetCalories} kcal with ${stats.macros.proteinGrams}g protein. Ask anytime for a training split, meal plan, or check-in review.`;
+    const welcomeMsg = `Welcome back, ${input.name}. Your ${stats.adaptivePhase} calibration is set (${input.weightKg} kg → ${input.targetWeightKg} kg, BMI ${stats.bmi}).\n\nToday's daily target is ${stats.targetCalories} kcal with ${stats.macros.proteinGrams}g protein. Ask anytime for a training split, curated meal plan, or check-in review.`;
 
     await sql`
       INSERT INTO chat_messages (user_id, role, content)
@@ -347,16 +348,49 @@ export async function getUserProgressLogs(
 }
 
 export async function getUserChatMessages(
-  userId: string
+  userId: string,
+  seedGreetingContext?: {
+    profile: UserProfile;
+    stats: BiometricStats;
+  }
 ): Promise<ChatMessage[]> {
   const sql = getSql();
+
+  // Rolling 24-hour retention window: prune stale messages older than 24h
+  await sql`
+    DELETE FROM chat_messages
+    WHERE user_id = ${userId}
+      AND created_at < NOW() - INTERVAL '24 hours'
+  `;
+
   const rows = await sql`
     SELECT id, role, content, created_at
     FROM chat_messages
     WHERE user_id = ${userId}
+      AND created_at >= NOW() - INTERVAL '24 hours'
     ORDER BY created_at DESC
     LIMIT 100
   `;
+
+  if (rows.length === 0 && seedGreetingContext) {
+    const { profile, stats } = seedGreetingContext;
+    const dailyWelcome = `Ready for today, ${profile.name}. Your ${stats.adaptivePhase} phase is calibrated to ${stats.targetCalories} kcal and ${stats.macros.proteinGrams}g protein (${profile.weightKg} kg → ${profile.targetWeightKg} kg).\n\nChat messages are saved for 24 hours. Ask for today's workout split, meal swaps, or check-in review.`;
+    const inserted = await sql`
+      INSERT INTO chat_messages (user_id, role, content)
+      VALUES (${userId}, 'assistant', ${dailyWelcome})
+      RETURNING id, role, content, created_at
+    `;
+    const r = inserted[0];
+    return [
+      {
+        id: String(r.id),
+        role: "assistant",
+        content: String(r.content),
+        createdAt: toIsoString(r.created_at),
+      },
+    ];
+  }
+
   return rows.reverse().map((r) => ({
     id: String(r.id),
     role: r.role as "user" | "assistant",
@@ -372,13 +406,13 @@ export async function getFullUserSessionData(
   if (!profileWithFlags) return null;
 
   const { requiresPasswordSetup, ...profile } = profileWithFlags;
+  const stats = calculateBiometrics(profile);
 
   const [progressLogs, chatMessages] = await Promise.all([
     getUserProgressLogs(userId),
-    getUserChatMessages(userId),
+    getUserChatMessages(userId, { profile, stats }),
   ]);
 
-  const stats = calculateBiometrics(profile);
   const progressSummary = buildProgressSummary(profile, progressLogs);
 
   return {
@@ -460,6 +494,7 @@ export async function updateUserProfile(
       gender: updates.gender,
       heightCm: updates.heightCm,
       weightKg: updates.weightKg,
+      targetWeightKg: updates.targetWeightKg,
       activityLevel: updates.activityLevel,
       fitnessGoal: updates.fitnessGoal,
       neckCm: updates.neckCm,
@@ -514,6 +549,7 @@ export async function addUserProgressEntry(
     gender: profile.gender,
     heightCm: profile.heightCm,
     weightKg: entry.weightKg,
+    targetWeightKg: profile.targetWeightKg,
     activityLevel: profile.activityLevel,
     fitnessGoal: profile.fitnessGoal,
     neckCm: nextNeck,

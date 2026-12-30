@@ -1,5 +1,6 @@
 import {
   ActivityLevel,
+  AdaptivePhase,
   BiometricStats,
   FitnessGoal,
   Gender,
@@ -115,11 +116,102 @@ export interface BiometricInput {
   gender: Gender;
   heightCm: number;
   weightKg: number;
+  targetWeightKg?: number;
   activityLevel: ActivityLevel;
   fitnessGoal: FitnessGoal;
   neckCm?: number | null;
   waistCm?: number | null;
   hipCm?: number | null;
+}
+
+function calibrateAdaptiveTarget(params: {
+  tdee: number;
+  weightKg: number;
+  targetWeightKg?: number;
+  fitnessGoal: FitnessGoal;
+}): {
+  targetCalories: number;
+  adaptivePhase: AdaptivePhase;
+  adaptiveReason: string;
+} {
+  const { tdee, weightKg, targetWeightKg, fitnessGoal } = params;
+  const hasTarget =
+    typeof targetWeightKg === "number" && Number.isFinite(targetWeightKg);
+
+  if (fitnessGoal === "fat_loss") {
+    if (hasTarget) {
+      const gap = round1(weightKg - targetWeightKg);
+      if (gap <= 0.1) {
+        return {
+          targetCalories: tdee,
+          adaptivePhase: "Maintenance",
+          adaptiveReason: `Goal weight (${targetWeightKg} kg) reached — daily target calibrated to maintenance (${tdee} kcal).`,
+        };
+      }
+      if (gap <= 2.0) {
+        const tapered = Math.max(1200, Math.round(tdee - 225));
+        return {
+          targetCalories: tapered,
+          adaptivePhase: "Final Taper",
+          adaptiveReason: `Within ${gap} kg of ${targetWeightKg} kg — tapering to a gentle -225 kcal cut to preserve lean mass.`,
+        };
+      }
+      return {
+        targetCalories: Math.max(1200, Math.round(tdee - 450)),
+        adaptivePhase: "Fat Loss",
+        adaptiveReason: `${gap} kg from your ${targetWeightKg} kg goal — steady -450 kcal fat-loss calibration.`,
+      };
+    }
+    return {
+      targetCalories: Math.max(1200, Math.round(tdee - 450)),
+      adaptivePhase: "Fat Loss",
+      adaptiveReason: "Standard -450 kcal fat-loss calibration.",
+    };
+  }
+
+  if (fitnessGoal === "muscle_gain") {
+    if (hasTarget) {
+      const gap = round1(targetWeightKg - weightKg);
+      if (gap <= 0.1) {
+        return {
+          targetCalories: tdee,
+          adaptivePhase: "Maintenance",
+          adaptiveReason: `Goal weight (${targetWeightKg} kg) reached — calibrated to maintenance (${tdee} kcal).`,
+        };
+      }
+      if (gap <= 2.0) {
+        return {
+          targetCalories: Math.round(tdee + 175),
+          adaptivePhase: "Lean Build",
+          adaptiveReason: `Within ${gap} kg of ${targetWeightKg} kg — +175 kcal controlled lean finish.`,
+        };
+      }
+      return {
+        targetCalories: Math.round(tdee + 300),
+        adaptivePhase: "Lean Build",
+        adaptiveReason: `${gap} kg below your ${targetWeightKg} kg target — +300 kcal hypertrophy surplus.`,
+      };
+    }
+    return {
+      targetCalories: Math.round(tdee + 300),
+      adaptivePhase: "Lean Build",
+      adaptiveReason: "Standard +300 kcal hypertrophy surplus.",
+    };
+  }
+
+  if (fitnessGoal === "endurance") {
+    return {
+      targetCalories: Math.round(tdee + 150),
+      adaptivePhase: "Endurance Fuel",
+      adaptiveReason: "+150 kcal carbohydrate support matched to your endurance load.",
+    };
+  }
+
+  return {
+    targetCalories: tdee,
+    adaptivePhase: "Maintenance",
+    adaptiveReason: `Calibrated to maintenance (${tdee} kcal) to sustain ${weightKg} kg.`,
+  };
 }
 
 export function calculateBiometrics(profile: BiometricInput): BiometricStats {
@@ -128,6 +220,7 @@ export function calculateBiometrics(profile: BiometricInput): BiometricStats {
     gender,
     heightCm,
     weightKg,
+    targetWeightKg,
     activityLevel,
     fitnessGoal,
     neckCm,
@@ -166,24 +259,24 @@ export function calculateBiometrics(profile: BiometricInput): BiometricStats {
   const bmr = Math.round(bmrRaw);
 
   // 4. TDEE
-  const multiplier = ACTIVITY_MULTIPLIERS[activityLevel] || 1.375;
-  const tdee = Math.round(bmr * multiplier);
+  const activityMultiplier = ACTIVITY_MULTIPLIERS[activityLevel] || 1.375;
+  const tdee = Math.round(bmr * activityMultiplier);
 
-  // 5. Target Calories
-  let targetCalories = tdee;
-  if (fitnessGoal === "fat_loss") {
-    targetCalories = Math.max(1200, Math.round(tdee - 450));
-  } else if (fitnessGoal === "muscle_gain") {
-    targetCalories = Math.round(tdee + 300);
-  } else if (fitnessGoal === "endurance") {
-    targetCalories = Math.round(tdee + 150);
-  }
+  // 5. Status-Aware Target Calories
+  const { targetCalories, adaptivePhase, adaptiveReason } =
+    calibrateAdaptiveTarget({
+      tdee,
+      weightKg,
+      targetWeightKg,
+      fitnessGoal,
+    });
 
   // 6. Macronutrient Split
   let proteinFactor = 2.0;
-  if (fitnessGoal === "muscle_gain") proteinFactor = 2.2;
-  else if (fitnessGoal === "fat_loss") proteinFactor = 2.0;
-  else if (fitnessGoal === "maintenance") proteinFactor = 1.8;
+  if (adaptivePhase === "Lean Build") proteinFactor = 2.2;
+  else if (adaptivePhase === "Final Taper" || adaptivePhase === "Fat Loss")
+    proteinFactor = 2.0;
+  else if (adaptivePhase === "Maintenance") proteinFactor = 1.8;
 
   const proteinGrams = Math.round(weightKg * proteinFactor);
   const proteinKcal = proteinGrams * 4;
@@ -214,7 +307,10 @@ export function calculateBiometrics(profile: BiometricInput): BiometricStats {
     fatMassKg,
     bmr,
     tdee,
+    activityMultiplier,
     targetCalories,
+    adaptivePhase,
+    adaptiveReason,
     macros: {
       proteinGrams,
       proteinKcal,
@@ -280,4 +376,48 @@ export function buildProgressSummary(
     workoutsCompleted,
     latestCheckInAt: latest ? latest.recordedAt : null,
   };
+}
+
+/**
+ * Computes weekly weight pace and estimated weeks remaining when >= 2 entries span >= 1 day.
+ */
+export function calculatePaceAndEta(
+  entries: ProgressEntry[],
+  targetWeightKg: number
+): { weeklyPaceKg: number | null; etaWeeks: number | null } {
+  if (entries.length < 2) return { weeklyPaceKg: null, etaWeeks: null };
+
+  const sorted = [...entries].sort(
+    (a, b) =>
+      new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime()
+  );
+  const first = sorted[0];
+  const latest = sorted[sorted.length - 1];
+
+  const spanDays =
+    (new Date(latest.recordedAt).getTime() -
+      new Date(first.recordedAt).getTime()) /
+    (24 * 60 * 60 * 1000);
+
+  if (spanDays < 1) {
+    return { weeklyPaceKg: null, etaWeeks: null };
+  }
+
+  const deltaKg = latest.weightKg - first.weightKg;
+  const weeklyPaceKg = round1((deltaKg / spanDays) * 7);
+  const remaining = targetWeightKg - latest.weightKg;
+
+  // Compute ETA only when pace moves toward target
+  if (
+    Math.abs(weeklyPaceKg) >= 0.05 &&
+    ((remaining < 0 && weeklyPaceKg < 0) || (remaining > 0 && weeklyPaceKg > 0))
+  ) {
+    const rawWeeks = Math.abs(remaining / weeklyPaceKg);
+    return {
+      weeklyPaceKg,
+      etaWeeks: Math.max(1, Math.min(104, Math.round(rawWeeks))),
+    };
+  }
+
+  return { weeklyPaceKg, etaWeeks: null };
 }

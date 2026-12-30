@@ -1,36 +1,29 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   BiometricStats,
-  ProgressEntry,
   ProgressSummary,
   UserProfile,
 } from "../types/fitness";
+import { curateDailyMeals, CuratedMeal } from "../lib/curatedMeals";
 import { Card } from "./ui/Card";
 import { Button } from "./ui/Button";
-import { Input } from "./ui/Input";
-import { Tabs } from "./ui/Tabs";
-import { useTheme } from "./ThemeProvider";
 import {
   Activity,
   Bike,
-  Calendar,
   Check,
   CheckSquare,
-  Download,
+  Clock,
+  Droplet,
   Dumbbell,
   Flame,
   Footprints,
-  HeartPulse,
   MessageSquare,
+  Moon,
   Plus,
-  Printer,
   Sparkles,
-  Target,
   Trash2,
-  TrendingDown,
-  TrendingUp,
   Utensils,
   Waves,
 } from "lucide-react";
@@ -38,27 +31,13 @@ import {
 interface ProgressReportProps {
   profile: UserProfile;
   stats: BiometricStats;
-  entries: ProgressEntry[];
   summary: ProgressSummary;
   streakDays: number;
-  initialOpenLogForm?: boolean;
-  onLogCheckIn: (payload: {
-    weightKg: number;
-    recordedAt?: string;
-    neckCm?: number | null;
-    waistCm?: number | null;
-    hipCm?: number | null;
-    caloriesLogged?: number | null;
-    workoutDone: boolean;
-    notes?: string;
-  }) => Promise<void>;
-  onDeleteEntry: (entryId: string) => Promise<void>;
-  onAskAIProgress: () => void;
+  onAskAI: (prompt: string) => void;
 }
 
-type ChartMetric = "weightKg" | "bodyFatPct" | "bmi" | "targetCalories";
-type Timeframe = "1W" | "1M" | "3M" | "ALL";
 type ExerciseStatus = "completed" | "in_progress" | "upcoming";
+type HabitKey = "workout" | "hydration" | "nutrition" | "sleep";
 
 interface WorkoutExerciseItem {
   id: string;
@@ -80,33 +59,22 @@ interface CardioDistances {
   cycling: number;
 }
 
-interface ConditioningTask {
-  id: string;
-  text: string;
-  done: boolean;
+interface DailyHabitsState {
+  workout: boolean;
+  hydration: boolean;
+  nutrition: boolean;
+  sleep: boolean;
 }
 
-interface MealEntry {
+interface LoggedMeal {
   id: string;
-  meal: string;
+  slot: string;
   name: string;
   kcal: number;
   protein: number;
+  carbs: number;
+  fats: number;
 }
-
-const CHART_TABS = [
-  { id: "weightKg" as const, label: "Weight" },
-  { id: "bodyFatPct" as const, label: "Body Fat" },
-  { id: "bmi" as const, label: "BMI" },
-  { id: "targetCalories" as const, label: "Calories" },
-];
-
-const TIMEFRAME_TABS = [
-  { id: "1W" as const, label: "1W" },
-  { id: "1M" as const, label: "1M" },
-  { id: "3M" as const, label: "3M" },
-  { id: "ALL" as const, label: "All" },
-];
 
 const DEFAULT_EXERCISES: WorkoutExerciseItem[] = [
   {
@@ -135,275 +103,74 @@ const DEFAULT_EXERCISES: WorkoutExerciseItem[] = [
   },
 ];
 
-const DEFAULT_CONDITIONING: ConditioningTask[] = [
-  { id: "cond-1", text: "10-min mobility warm-up", done: false },
-  { id: "cond-2", text: "8,000+ daily steps", done: false },
-  { id: "cond-3", text: "15-min Zone 2 cooldown", done: false },
-];
-
-function pluralize(count: number, singular: string, plural?: string): string {
-  return count === 1
-    ? `${count} ${singular}`
-    : `${count} ${plural ?? `${singular}s`}`;
-}
-
-function formatShortDate(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso.slice(0, 10);
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-}
-
-function CircularGoalRing({ pct }: { pct: number }) {
-  const r = 15;
-  const circ = 2 * Math.PI * r;
-  const clamped = Math.min(100, Math.max(0, pct));
-  const filled = (clamped / 100) * circ;
-  return (
-    <svg viewBox="0 0 38 38" className="w-9 h-9 -rotate-90 flex-shrink-0">
-      <circle
-        cx="19"
-        cy="19"
-        r={r}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="4"
-        className="text-zinc-200 dark:text-zinc-800"
-      />
-      <circle
-        cx="19"
-        cy="19"
-        r={r}
-        fill="none"
-        stroke="#10b981"
-        strokeWidth="4"
-        strokeLinecap="round"
-        strokeDasharray={`${filled} ${circ}`}
-      />
-    </svg>
-  );
-}
-
-function TrendChart({
-  entries,
-  metric,
-  targetWeightKg,
+function MacroDonut({
+  proteinPct,
+  carbsPct,
+  fatsPct,
+  totalCalories,
 }: {
-  entries: ProgressEntry[];
-  metric: ChartMetric;
-  targetWeightKg: number;
+  proteinPct: number;
+  carbsPct: number;
+  fatsPct: number;
+  totalCalories: number;
 }) {
-  const { theme } = useTheme();
-  const isDark = theme === "dark";
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [chartWidth, setChartWidth] = useState(360);
-
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-
-    const updateWidth = () => {
-      const next = Math.max(260, Math.round(el.clientWidth));
-      setChartWidth(next);
-    };
-    updateWidth();
-
-    const observer = new ResizeObserver(updateWidth);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
-  const sorted = [...entries].sort(
-    (a, b) => new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime()
-  );
-
-  if (sorted.length < 2) {
-    return (
-      <div
-        ref={containerRef}
-        className="w-full h-52 flex items-center justify-center text-xs text-zinc-600 dark:text-zinc-400 border border-dashed border-zinc-300 dark:border-zinc-800 rounded-xl px-4 text-center"
-      >
-        Log one more check-in to see your trend.
-      </div>
-    );
-  }
-
-  const values = sorted.map((e) => Number(e[metric]));
-  const allVals = metric === "weightKg" ? [...values, targetWeightKg] : values;
-  const rawMin = Math.min(...allVals);
-  const rawMax = Math.max(...allVals);
-  const pad = Math.max(0.5, (rawMax - rawMin) * 0.18);
-  const minVal = rawMin - pad;
-  const maxVal = rawMax + pad;
-  const span = maxVal - minVal || 1;
-
-  const width = chartWidth;
-  const height = 210;
-  const leftPad = 40;
-  const rightPad = 12;
-  const topPad = 20;
-  const bottomPad = 30;
-  const plotW = Math.max(100, width - leftPad - rightPad);
-  const plotH = height - topPad - bottomPad;
-
-  const getX = (idx: number) =>
-    leftPad + (idx / (sorted.length - 1)) * plotW;
-  const getY = (val: number) =>
-    topPad + plotH - ((val - minVal) / span) * plotH;
-
-  const points = sorted
-    .map((e, i) => `${getX(i).toFixed(1)},${getY(Number(e[metric])).toFixed(1)}`)
-    .join(" ");
-
-  const areaPoints = `${getX(0).toFixed(1)},${(topPad + plotH).toFixed(
-    1
-  )} ${points} ${getX(sorted.length - 1).toFixed(1)},${(
-    topPad + plotH
-  ).toFixed(1)}`;
-
-  const unitLabel =
-    metric === "weightKg"
-      ? "kg"
-      : metric === "bodyFatPct"
-      ? "%"
-      : metric === "targetCalories"
-      ? "kcal"
-      : "";
-
-  const yTicks = [0, 0.5, 1].map((t) => {
-    const val = minVal + t * span;
-    return {
-      y: getY(val),
-      label:
-        metric === "targetCalories"
-          ? Math.round(val).toString()
-          : val.toFixed(1),
-    };
-  });
-
-  const targetY = metric === "weightKg" ? getY(targetWeightKg) : null;
-  const gridColor = isDark ? "#27272a" : "#e4e4e7";
-  const axisTextColor = isDark ? "#a1a1aa" : "#52525b";
-  const pointFill = isDark ? "#09090b" : "#ffffff";
-  const targetLabelColor = isDark ? "#6ee7b7" : "#047857";
+  const radius = 50;
+  const circumference = 2 * Math.PI * radius;
+  const pLen = (proteinPct / 100) * circumference;
+  const cLen = (carbsPct / 100) * circumference;
+  const fLen = Math.max(0, circumference - pLen - cLen);
 
   return (
-    <div ref={containerRef} className="w-full">
-      <svg
-        width={width}
-        height={height}
-        viewBox={`0 0 ${width} ${height}`}
-        className="w-full h-[210px] block select-none"
-        role="img"
-        aria-label="Progress trend chart"
-      >
-        <defs>
-          <linearGradient id="progressAreaGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#10b981" stopOpacity="0.28" />
-            <stop offset="100%" stopColor="#10b981" stopOpacity="0.01" />
-          </linearGradient>
-        </defs>
-
-        {yTicks.map((tick, idx) => (
-          <g key={idx}>
-            <line
-              x1={leftPad}
-              y1={tick.y}
-              x2={width - rightPad}
-              y2={tick.y}
-              stroke={gridColor}
-              strokeDasharray="4 4"
-            />
-            <text
-              x={leftPad - 8}
-              y={tick.y + 4}
-              textAnchor="end"
-              fill={axisTextColor}
-              fontSize="11"
-            >
-              {tick.label}
-            </text>
-          </g>
-        ))}
-
-        {targetY !== null && (
-          <g>
-            <line
-              x1={leftPad}
-              y1={targetY}
-              x2={width - rightPad}
-              y2={targetY}
-              stroke="#10b981"
-              strokeWidth="1.25"
-              strokeDasharray="5 4"
-            />
-            <text
-              x={width - rightPad}
-              y={Math.max(12, targetY - 6)}
-              textAnchor="end"
-              fill={targetLabelColor}
-              fontSize="11"
-              fontWeight="500"
-            >
-              Goal: {targetWeightKg} kg
-            </text>
-          </g>
-        )}
-
-        <polygon points={areaPoints} fill="url(#progressAreaGrad)" />
-        <polyline
+    <div className="relative w-36 h-36 flex-shrink-0 flex items-center justify-center">
+      <svg viewBox="0 0 128 128" className="w-36 h-36 -rotate-90">
+        <circle
+          cx="64"
+          cy="64"
+          r={radius}
           fill="none"
-          stroke="#10b981"
-          strokeWidth="2.25"
-          strokeLinejoin="round"
-          strokeLinecap="round"
-          points={points}
+          stroke="currentColor"
+          strokeWidth="16"
+          className="text-zinc-200 dark:text-zinc-800"
         />
-
-        {sorted.map((entry, idx) => {
-          const cx = getX(idx);
-          const cy = getY(Number(entry[metric]));
-          const val = entry[metric];
-          const showLabel =
-            sorted.length <= 5 ||
-            idx === 0 ||
-            idx === sorted.length - 1 ||
-            idx === Math.floor(sorted.length / 2);
-
-          return (
-            <g key={entry.id}>
-              <circle
-                cx={cx}
-                cy={cy}
-                r="4"
-                fill={pointFill}
-                stroke="#10b981"
-                strokeWidth="2.25"
-              >
-                <title>
-                  {`${formatShortDate(entry.recordedAt)}: ${val} ${unitLabel}`}
-                </title>
-              </circle>
-              {showLabel && (
-                <text
-                  x={cx}
-                  y={height - 8}
-                  textAnchor={
-                    idx === 0
-                      ? "start"
-                      : idx === sorted.length - 1
-                      ? "end"
-                      : "middle"
-                  }
-                  fill={axisTextColor}
-                  fontSize="11"
-                >
-                  {formatShortDate(entry.recordedAt)}
-                </text>
-              )}
-            </g>
-          );
-        })}
+        <circle
+          cx="64"
+          cy="64"
+          r={radius}
+          fill="none"
+          stroke="#f43f5e"
+          strokeWidth="16"
+          strokeDasharray={`${pLen} ${circumference}`}
+          strokeDashoffset={0}
+        />
+        <circle
+          cx="64"
+          cy="64"
+          r={radius}
+          fill="none"
+          stroke="#f59e0b"
+          strokeWidth="16"
+          strokeDasharray={`${cLen} ${circumference}`}
+          strokeDashoffset={-pLen}
+        />
+        <circle
+          cx="64"
+          cy="64"
+          r={radius}
+          fill="none"
+          stroke="#06b6d4"
+          strokeWidth="16"
+          strokeDasharray={`${fLen} ${circumference}`}
+          strokeDashoffset={-(pLen + cLen)}
+        />
       </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center text-center tabular-nums">
+        <span className="text-base font-bold text-zinc-900 dark:text-white">
+          {totalCalories}
+        </span>
+        <span className="text-[11px] text-zinc-600 dark:text-zinc-400">
+          Daily Target
+        </span>
+      </div>
     </div>
   );
 }
@@ -411,43 +178,17 @@ function TrendChart({
 export default function ProgressReport({
   profile,
   stats,
-  entries,
   summary,
   streakDays,
-  initialOpenLogForm = false,
-  onLogCheckIn,
-  onDeleteEntry,
-  onAskAIProgress,
+  onAskAI,
 }: ProgressReportProps) {
-  const [showLogForm, setShowLogForm] = useState(initialOpenLogForm);
-  const [chartMetric, setChartMetric] = useState<ChartMetric>("weightKg");
-  const [timeframe, setTimeframe] = useState<Timeframe>("ALL");
-  const [submitting, setSubmitting] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
-
-  const [weightKg, setWeightKg] = useState(String(profile.weightKg));
-  const [recordedDate, setRecordedDate] = useState(
-    new Date().toISOString().slice(0, 10)
-  );
-  const [waistCm, setWaistCm] = useState(
-    profile.waistCm ? String(profile.waistCm) : ""
-  );
-  const [neckCm, setNeckCm] = useState(
-    profile.neckCm ? String(profile.neckCm) : ""
-  );
-  const [hipCm, setHipCm] = useState(
-    profile.hipCm ? String(profile.hipCm) : ""
-  );
-  const [caloriesLogged, setCaloriesLogged] = useState("");
-  const [workoutDone, setWorkoutDone] = useState(true);
-  const [notes, setNotes] = useState("");
-
-  // Daily interactive planners persisted per user & date
   const todayKey = new Date().toISOString().slice(0, 10);
+  const waterStorageKey = `gymbot_water_${profile.userId}_${todayKey}`;
   const workoutStorageKey = `gymbot_workout_${profile.userId}_${todayKey}`;
   const goalsStorageKey = `gymbot_daily_goals_${profile.userId}_${todayKey}`;
   const cardioStorageKey = `gymbot_cardio_${profile.userId}_${todayKey}`;
-  const mealsStorageKey = `gymbot_meals_${profile.userId}_${todayKey}`;
+  const habitsStorageKey = `gymbot_habits_${profile.userId}_${todayKey}`;
+  const mealsStorageKey = `gymbot_meals_v2_${profile.userId}_${todayKey}`;
 
   const defaultGoals: DailyGoalItem[] = useMemo(
     () => [
@@ -464,27 +205,28 @@ export default function ProgressReport({
         done: false,
       },
       {
-        id: "g-checkin",
-        text: "Log Daily Check-in",
-        meta: `${profile.weightKg} kg`,
+        id: "g-workout",
+        text: "Complete Workout Session",
+        meta: "45-60 mins",
         done: false,
       },
       {
-        id: "g-workout",
-        text: "Complete Workout Session",
-        meta: "30-60 mins",
+        id: "g-steps",
+        text: "8,000+ Daily Steps",
+        meta: "Active movement",
         done: false,
       },
       {
         id: "g-sleep",
         text: "7.5 Hours Sleep",
-        meta: "Tonight's goal",
+        meta: "Tonight's recovery",
         done: false,
       },
     ],
-    [stats.waterLiters, stats.macros.proteinGrams, profile.weightKg]
+    [stats.waterLiters, stats.macros.proteinGrams]
   );
 
+  const [glassesLogged, setGlassesLogged] = useState(0);
   const [exercises, setExercises] =
     useState<WorkoutExerciseItem[]>(DEFAULT_EXERCISES);
   const [goals, setGoals] = useState<DailyGoalItem[]>(defaultGoals);
@@ -494,54 +236,83 @@ export default function ProgressReport({
     swimming: 0,
     cycling: 0,
   });
-  const [condTasks, setCondTasks] =
-    useState<ConditioningTask[]>(DEFAULT_CONDITIONING);
+  const [habits, setHabits] = useState<DailyHabitsState>({
+    workout: false,
+    hydration: false,
+    nutrition: false,
+    sleep: false,
+  });
   const [showCardioInput, setShowCardioInput] = useState(false);
   const [cardioSport, setCardioSport] =
     useState<keyof CardioDistances>("running");
   const [cardioKmInput, setCardioKmInput] = useState("");
-  const [meals, setMeals] = useState<MealEntry[]>([]);
-  const [showMealInput, setShowMealInput] = useState(false);
-  const [mealLabel, setMealLabel] = useState("Meal");
-  const [mealName, setMealName] = useState("");
-  const [mealKcal, setMealKcal] = useState("");
-  const [mealProtein, setMealProtein] = useState("");
-
-  useEffect(() => {
-    setShowLogForm(initialOpenLogForm);
-  }, [initialOpenLogForm]);
+  const [loggedMeals, setLoggedMeals] = useState<LoggedMeal[]>([]);
+  const [showMealForm, setShowMealForm] = useState(false);
+  const [customSlot, setCustomSlot] = useState("Snack");
+  const [customName, setCustomName] = useState("");
+  const [customKcal, setCustomKcal] = useState("");
+  const [customProtein, setCustomProtein] = useState("");
 
   useEffect(() => {
     try {
-      const savedWorkout = localStorage.getItem(workoutStorageKey);
-      if (savedWorkout) setExercises(JSON.parse(savedWorkout));
+      const w = localStorage.getItem(waterStorageKey);
+      setGlassesLogged(w ? Math.max(0, Number(w) || 0) : 0);
 
-      const savedGoals = localStorage.getItem(goalsStorageKey);
-      if (savedGoals) {
-        setGoals(JSON.parse(savedGoals));
-      } else {
-        setGoals(defaultGoals);
-      }
+      const wk = localStorage.getItem(workoutStorageKey);
+      setExercises(wk ? JSON.parse(wk) : DEFAULT_EXERCISES);
 
-      const savedCardio = localStorage.getItem(cardioStorageKey);
-      if (savedCardio) {
-        const parsed = JSON.parse(savedCardio);
+      const gl = localStorage.getItem(goalsStorageKey);
+      setGoals(gl ? JSON.parse(gl) : defaultGoals);
+
+      const cd = localStorage.getItem(cardioStorageKey);
+      if (cd) {
+        const parsed = JSON.parse(cd);
         if (parsed.distances) setCardio(parsed.distances);
-        if (parsed.tasks) setCondTasks(parsed.tasks);
       }
 
-      const savedMeals = localStorage.getItem(mealsStorageKey);
-      if (savedMeals) setMeals(JSON.parse(savedMeals));
+      const hb = localStorage.getItem(habitsStorageKey);
+      if (hb) setHabits(JSON.parse(hb));
+
+      const ml = localStorage.getItem(mealsStorageKey);
+      setLoggedMeals(ml ? JSON.parse(ml) : []);
     } catch {
-      // Ignore storage errors
+      // Ignore storage error
     }
   }, [
+    waterStorageKey,
     workoutStorageKey,
     goalsStorageKey,
     cardioStorageKey,
+    habitsStorageKey,
     mealsStorageKey,
     defaultGoals,
   ]);
+
+  const handleAddGlass = (delta: number) => {
+    const next = Math.max(0, Math.min(30, glassesLogged + delta));
+    setGlassesLogged(next);
+    try {
+      localStorage.setItem(waterStorageKey, String(next));
+    } catch {
+      // Ignore
+    }
+
+    // Auto-sync water goal completion when daily hydration target met
+    const liters = Math.round(next * 0.25 * 100) / 100;
+    if (liters >= stats.waterLiters) {
+      setGoals((prev) => {
+        const updated = prev.map((g) =>
+          g.id === "g-water" ? { ...g, done: true } : g
+        );
+        try {
+          localStorage.setItem(goalsStorageKey, JSON.stringify(updated));
+        } catch {
+          // Ignore
+        }
+        return updated;
+      });
+    }
+  };
 
   const cycleExercise = (id: string) => {
     setExercises((prev) => {
@@ -585,7 +356,19 @@ export default function ProgressReport({
     });
   };
 
-  const toggleDailyGoal = (id: string) => {
+  const toggleHabit = (key: HabitKey) => {
+    setHabits((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      try {
+        localStorage.setItem(habitsStorageKey, JSON.stringify(next));
+      } catch {
+        // Ignore
+      }
+      return next;
+    });
+  };
+
+  const toggleGoal = (id: string) => {
     setGoals((prev) => {
       const next = prev.map((g) => (g.id === id ? { ...g, done: !g.done } : g));
       try {
@@ -616,22 +399,7 @@ export default function ProgressReport({
     setNewGoalText("");
   };
 
-  const toggleCondTask = (id: string) => {
-    setCondTasks((prev) => {
-      const next = prev.map((t) => (t.id === id ? { ...t, done: !t.done } : t));
-      try {
-        localStorage.setItem(
-          cardioStorageKey,
-          JSON.stringify({ distances: cardio, tasks: next })
-        );
-      } catch {
-        // Ignore
-      }
-      return next;
-    });
-  };
-
-  const handleAddCardioDistance = (e: React.FormEvent) => {
+  const handleAddCardio = (e: React.FormEvent) => {
     e.preventDefault();
     const km = parseFloat(cardioKmInput);
     if (isNaN(km) || km <= 0 || km > 300) return;
@@ -643,7 +411,7 @@ export default function ProgressReport({
       try {
         localStorage.setItem(
           cardioStorageKey,
-          JSON.stringify({ distances: next, tasks: condTasks })
+          JSON.stringify({ distances: next })
         );
       } catch {
         // Ignore
@@ -654,453 +422,423 @@ export default function ProgressReport({
     setShowCardioInput(false);
   };
 
-  const handleAddMeal = (e: React.FormEvent) => {
-    e.preventDefault();
-    const name = mealName.trim();
-    const kcal = Math.max(0, Math.round(Number(mealKcal) || 0));
-    const protein = Math.max(0, Math.round(Number(mealProtein) || 0));
-    if (!name || kcal <= 0) return;
-    setMeals((prev) => {
-      const next = [
-        ...prev,
-        { id: `meal-${Date.now()}`, meal: mealLabel, name, kcal, protein },
-      ];
-      try {
-        localStorage.setItem(mealsStorageKey, JSON.stringify(next));
-      } catch {
-        // Ignore
-      }
-      return next;
-    });
-    setMealName("");
-    setMealKcal("");
-    setMealProtein("");
-    setShowMealInput(false);
-  };
-
-  const handleRemoveMeal = (id: string) => {
-    setMeals((prev) => {
-      const next = prev.filter((m) => m.id !== id);
-      try {
-        localStorage.setItem(mealsStorageKey, JSON.stringify(next));
-      } catch {
-        // Ignore
-      }
-      return next;
-    });
-  };
-
-  const hasTrend = summary.totalCheckIns >= 2;
-
-  const filteredEntries = useMemo(() => {
-    if (timeframe === "ALL") return entries;
-    const days = timeframe === "1W" ? 7 : timeframe === "1M" ? 30 : 90;
-    const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
-    const subset = entries.filter(
-      (e) => new Date(e.recordedAt).getTime() >= cutoff
-    );
-    return subset;
-  }, [entries, timeframe]);
-
-  const chartEntries =
-    filteredEntries.length >= 2 ? filteredEntries : entries;
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setFormError(null);
-    setSubmitting(true);
+  const saveLoggedMeals = (next: LoggedMeal[]) => {
+    setLoggedMeals(next);
     try {
-      const todayIsoDate = new Date().toISOString().slice(0, 10);
-      const recordedAt =
-        recordedDate === todayIsoDate
-          ? new Date().toISOString()
-          : new Date(`${recordedDate}T12:00:00Z`).toISOString();
-
-      await onLogCheckIn({
-        weightKg: Number(weightKg),
-        recordedAt,
-        waistCm: waistCm ? Number(waistCm) : null,
-        neckCm: neckCm ? Number(neckCm) : null,
-        hipCm: hipCm ? Number(hipCm) : null,
-        caloriesLogged: caloriesLogged ? Number(caloriesLogged) : null,
-        workoutDone,
-        notes: notes.trim() || undefined,
-      });
-      setNotes("");
-      setCaloriesLogged("");
-      setShowLogForm(false);
-    } catch (err) {
-      setFormError(
-        err instanceof Error ? err.message : "Failed to save check-in."
-      );
-    } finally {
-      setSubmitting(false);
+      localStorage.setItem(mealsStorageKey, JSON.stringify(next));
+    } catch {
+      // Ignore
     }
   };
 
-  const handleDownloadCsv = () => {
-    const headers = [
-      "Date",
-      "Weight (kg)",
-      "BMI",
-      "Body Fat (%)",
-      "BMR (kcal)",
-      "TDEE (kcal)",
-      "Target Calories (kcal)",
-      "Calories Logged",
-      "Workout Done",
-      "Waist (cm)",
-      "Neck (cm)",
-      "Hip (cm)",
-      "Notes",
-    ];
-    const sorted = [...entries].sort(
-      (a, b) =>
-        new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime()
-    );
-    const rows = sorted.map((e) => [
-      e.recordedAt.slice(0, 10),
-      e.weightKg,
-      e.bmi,
-      e.bodyFatPct,
-      e.bmr,
-      e.tdee,
-      e.targetCalories,
-      e.caloriesLogged ?? "",
-      e.workoutDone ? "Yes" : "No",
-      e.waistCm ?? "",
-      e.neckCm ?? "",
-      e.hipCm ?? "",
-      `"${(e.notes || "").replace(/"/g, '""')}"`,
+  const handleLogCuratedMeal = (meal: CuratedMeal) => {
+    saveLoggedMeals([
+      ...loggedMeals,
+      {
+        id: `${meal.id}-${Date.now()}`,
+        slot: meal.slot,
+        name: meal.name,
+        kcal: meal.kcal,
+        protein: meal.protein,
+        carbs: meal.carbs,
+        fats: meal.fats,
+      },
     ]);
-    const csv = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${profile.name
-      .toLowerCase()
-      .replace(/\s+/g, "_")}_progress.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
   };
+
+  const handleAddCustomMeal = (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = customName.trim();
+    const kcal = Math.max(1, Math.round(Number(customKcal) || 0));
+    const protein = Math.max(0, Math.round(Number(customProtein) || 0));
+    if (!name || !kcal) return;
+    saveLoggedMeals([
+      ...loggedMeals,
+      {
+        id: `custom-meal-${Date.now()}`,
+        slot: customSlot,
+        name,
+        kcal,
+        protein,
+        carbs: Math.round((kcal * 0.4) / 4),
+        fats: Math.round((kcal * 0.25) / 9),
+      },
+    ]);
+    setCustomName("");
+    setCustomKcal("");
+    setCustomProtein("");
+    setShowMealForm(false);
+  };
+
+  const handleRemoveMeal = (id: string) => {
+    saveLoggedMeals(loggedMeals.filter((m) => m.id !== id));
+  };
+
+  const consumedKcal = loggedMeals.reduce((sum, m) => sum + m.kcal, 0);
+  const consumedProtein = loggedMeals.reduce((sum, m) => sum + m.protein, 0);
+  const consumedCarbs = loggedMeals.reduce((sum, m) => sum + m.carbs, 0);
+  const consumedFats = loggedMeals.reduce((sum, m) => sum + m.fats, 0);
+
+  const remainingKcal = Math.max(0, stats.targetCalories - consumedKcal);
+  const remainingProtein = Math.max(
+    0,
+    stats.macros.proteinGrams - consumedProtein
+  );
+
+  const curatedMeals = useMemo(
+    () => curateDailyMeals(profile, stats, consumedKcal),
+    [profile, stats, consumedKcal]
+  );
+
+  const proteinPct = Math.round(
+    (stats.macros.proteinKcal / stats.targetCalories) * 100
+  );
+  const carbsPct = Math.round(
+    (stats.macros.carbsKcal / stats.targetCalories) * 100
+  );
+  const fatsPct = Math.max(0, 100 - proteinPct - carbsPct);
+
+  const energyDelta = stats.targetCalories - stats.tdee;
+  const targetGlasses = Math.max(1, Math.round(stats.waterLiters * 4));
+  const waterLoggedLiters = Math.round(glassesLogged * 0.25 * 100) / 100;
+  const waterPct = Math.min(
+    100,
+    Math.round((waterLoggedLiters / stats.waterLiters) * 100)
+  );
+  const hydrationText =
+    waterLoggedLiters >= stats.waterLiters
+      ? "Daily hydration goal met!"
+      : glassesLogged >= Math.max(1, targetGlasses - 2)
+      ? "Almost at today's goal!"
+      : `${stats.waterLiters} L daily target`;
 
   const completedExercises = exercises.filter(
     (e) => e.status === "completed"
   ).length;
-  const workoutProgressPct = Math.round(
-    (completedExercises / exercises.length) * 100
+  const workoutPct = Math.round(
+    (completedExercises / Math.max(1, exercises.length)) * 100
   );
 
-  const completedGoalsCount = goals.filter((g) => g.done).length;
-  const dailyGoalsPct =
-    goals.length > 0
-      ? Math.round((completedGoalsCount / goals.length) * 100)
-      : 0;
+  const completedGoals = goals.filter((g) => g.done).length;
+  const goalsPct =
+    goals.length > 0 ? Math.round((completedGoals / goals.length) * 100) : 0;
 
-  const consistencyPct =
-    summary.totalCheckIns > 0
-      ? Math.min(
-          100,
-          Math.round((summary.workoutsCompleted / summary.totalCheckIns) * 100)
-        )
-      : 0;
-
-  const totalMealsKcal = meals.reduce((acc, m) => acc + m.kcal, 0);
-  const totalMealsProtein = meals.reduce((acc, m) => acc + m.protein, 0);
-  const dietProgressPct = Math.min(
-    100,
-    Math.round((totalMealsKcal / Math.max(1, stats.targetCalories)) * 100)
+  const estimatedCardioKcal = Math.round(
+    cardio.running * 62 + cardio.swimming * 85 + cardio.cycling * 32
   );
+
+  const habitItems: { key: HabitKey; label: string; icon: typeof Activity }[] = [
+    { key: "workout", label: "Workout", icon: Activity },
+    { key: "hydration", label: "Hydration", icon: Droplet },
+    { key: "nutrition", label: "Nutrition", icon: Utensils },
+    { key: "sleep", label: "Sleep", icon: Moon },
+  ];
 
   return (
     <div className="space-y-4 max-w-7xl mx-auto w-full pb-4">
-      {/* Summary Header Card matching Progress mockup */}
+      {/* Hero Banner with Meal Prep & Hydration Imagery */}
       <Card
-        padding="md"
-        className="border-emerald-300/70 dark:border-emerald-800/60 bg-gradient-to-r from-emerald-50/90 via-white to-emerald-50/50 dark:from-emerald-950/45 dark:via-zinc-900 dark:to-emerald-950/25"
+        padding="none"
+        className="relative overflow-hidden border-emerald-300/70 dark:border-emerald-800/60"
       >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <h2 className="text-xl sm:text-2xl font-bold text-zinc-900 dark:text-white tracking-tight flex items-center gap-2">
-              <span>Your Journey so far, {profile.name}</span>
-              <Sparkles className="w-5 h-5 text-amber-500 flex-shrink-0" />
-            </h2>
-            <p className="text-xs sm:text-sm text-zinc-700 dark:text-zinc-300">
-              You&apos;re taking intentional steps towards your{" "}
-              {profile.targetWeightKg} kg goal ·{" "}
-              {pluralize(summary.totalCheckIns, "check-in")} recorded.
-            </p>
-          </div>
+        <img
+          src="/images/hero-daily.jpg"
+          alt=""
+          className="absolute inset-y-0 right-0 w-full md:w-1/2 h-full object-cover opacity-55 dark:opacity-65"
+        />
+        <div className="relative z-10 p-5 sm:p-6 bg-gradient-to-r from-white via-white/95 to-emerald-50/75 dark:from-zinc-900 dark:via-zinc-900/94 dark:to-emerald-950/60">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="space-y-2 max-w-2xl">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 font-medium">
+                  {stats.adaptivePhase} ·{" "}
+                  {energyDelta > 0 ? `+${energyDelta}` : energyDelta} kcal calibration
+                </span>
+                <span className="text-zinc-600 dark:text-zinc-400 tabular-nums">
+                  {Math.abs(summary.remainingToGoalKg)} kg from {profile.targetWeightKg}{" "}
+                  kg target
+                </span>
+              </div>
 
-          <div className="flex flex-wrap items-center gap-2 print:hidden">
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => setShowLogForm(!showLogForm)}
-            >
-              <Plus className="w-3.5 h-3.5" />{" "}
-              {showLogForm ? "Close form" : "Log check-in"}
-            </Button>
-            <Button variant="secondary" size="sm" onClick={handleDownloadCsv}>
-              <Download className="w-3.5 h-3.5" /> Export CSV
-            </Button>
-            <Button variant="secondary" size="sm" onClick={() => window.print()}>
-              <Printer className="w-3.5 h-3.5" /> Print
-            </Button>
-            <Button variant="ghost" size="sm" onClick={onAskAIProgress}>
-              <MessageSquare className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />{" "}
-              Coach review
-            </Button>
+              <h2 className="text-xl sm:text-2xl font-bold text-zinc-900 dark:text-white tracking-tight flex items-center gap-2">
+                <span>Today&apos;s Daily Progress &amp; Targets, {profile.name}</span>
+                <Sparkles className="w-5 h-5 text-amber-500 flex-shrink-0" />
+              </h2>
+
+              <p className="text-xs sm:text-sm text-zinc-700 dark:text-zinc-300">
+                {stats.adaptiveReason}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="px-3.5 py-2 rounded-xl bg-white/90 dark:bg-[#09090b]/85 border border-zinc-200 dark:border-zinc-800 text-xs font-semibold text-zinc-900 dark:text-white tabular-nums">
+                {completedGoals} / {goals.length} Daily Goals Done ({goalsPct}%)
+              </div>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() =>
+                  onAskAI(
+                    `Adjust today's remaining meals and workout: I have consumed ${consumedKcal} kcal and ${consumedProtein}g protein out of ${stats.targetCalories} kcal (${stats.macros.proteinGrams}g protein) on a ${profile.dietaryPreference} diet.`
+                  )
+                }
+              >
+                <MessageSquare className="w-3.5 h-3.5" /> Chat with Coach
+              </Button>
+            </div>
           </div>
         </div>
       </Card>
 
-      {/* Log Check-In Form */}
-      {showLogForm && (
-        <Card padding="md" className="border-emerald-500/40 print:hidden">
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">
-              Log check-in
-            </h3>
-
-            {formError && (
-              <div
-                role="alert"
-                className="p-3 rounded-xl bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-500/40 text-xs text-red-700 dark:text-red-200"
-              >
-                {formError}
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <Input
-                id="checkin-weight"
-                label="Weight (kg)"
-                type="number"
-                step="0.1"
-                required
-                min={25}
-                max={350}
-                value={weightKg}
-                onChange={(e) => setWeightKg(e.target.value)}
-                className="tabular-nums"
-              />
-
-              <Input
-                id="checkin-date"
-                label="Date"
-                type="date"
-                required
-                max={new Date().toISOString().slice(0, 10)}
-                value={recordedDate}
-                onChange={(e) => setRecordedDate(e.target.value)}
-                className="[color-scheme:light] dark:[color-scheme:dark]"
-              />
-
-              <Input
-                id="checkin-calories"
-                label="Calories (optional)"
-                type="number"
-                min={300}
-                max={12000}
-                placeholder={`${stats.targetCalories}`}
-                value={caloriesLogged}
-                onChange={(e) => setCaloriesLogged(e.target.value)}
-                className="tabular-nums"
-              />
-
-              <div className="flex items-end pb-2">
-                <label className="flex items-center gap-2 text-xs text-zinc-800 dark:text-zinc-200 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={workoutDone}
-                    onChange={(e) => setWorkoutDone(e.target.checked)}
-                    className="w-4 h-4 accent-emerald-600 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                  />
-                  Workout completed
-                </label>
-              </div>
+      {/* Top Row: Macronutrients + Energy Balance (7/12) & Hydration Tracker (5/12) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <Card padding="md" className="lg:col-span-7 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-white">
+              <Utensils className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+              <span>Daily Macronutrients &amp; Energy Balance</span>
             </div>
+            <span className="text-xs text-zinc-600 dark:text-zinc-400 tabular-nums">
+              Remaining today:{" "}
+              <strong className="text-zinc-900 dark:text-white">
+                {remainingKcal} kcal
+              </strong>{" "}
+              · {remainingProtein}g protein
+            </span>
+          </div>
 
-            <div className="grid grid-cols-3 gap-2 sm:gap-4">
-              <Input
-                id="checkin-waist"
-                label="Waist (cm, opt.)"
-                type="number"
-                step="0.1"
-                value={waistCm}
-                onChange={(e) => setWaistCm(e.target.value)}
-                placeholder="82"
-                className="tabular-nums"
-              />
-              <Input
-                id="checkin-neck"
-                label="Neck (cm, opt.)"
-                type="number"
-                step="0.1"
-                value={neckCm}
-                onChange={(e) => setNeckCm(e.target.value)}
-                placeholder="38"
-                className="tabular-nums"
-              />
-              <Input
-                id="checkin-hip"
-                label="Hip (cm, opt.)"
-                type="number"
-                step="0.1"
-                value={hipCm}
-                onChange={(e) => setHipCm(e.target.value)}
-                placeholder="95"
-                className="tabular-nums"
-              />
-            </div>
-
-            <Input
-              id="checkin-notes"
-              label="Notes"
-              type="text"
-              maxLength={500}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Sleep, energy, training notes..."
+          <div className="flex flex-col sm:flex-row items-center gap-6">
+            <MacroDonut
+              proteinPct={proteinPct}
+              carbsPct={carbsPct}
+              fatsPct={fatsPct}
+              totalCalories={stats.targetCalories}
             />
 
-            <div className="flex justify-end gap-2">
+            <div className="flex-1 w-full space-y-3 tabular-nums">
+              <div>
+                <div className="flex items-center justify-between text-xs mb-1">
+                  <span className="font-medium text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
+                    Protein: {consumedProtein} / {stats.macros.proteinGrams} g
+                  </span>
+                  <span className="text-zinc-600 dark:text-zinc-400">
+                    {Math.min(
+                      100,
+                      Math.round(
+                        (consumedProtein / Math.max(1, stats.macros.proteinGrams)) *
+                          100
+                      )
+                    )}
+                    % ({proteinPct}% split)
+                  </span>
+                </div>
+                <div className="h-2 bg-zinc-100 dark:bg-[#09090b] rounded-full overflow-hidden border border-zinc-200 dark:border-zinc-800">
+                  <div
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        Math.round(
+                          (consumedProtein /
+                            Math.max(1, stats.macros.proteinGrams)) *
+                            100
+                        )
+                      )}%`,
+                    }}
+                    className="h-full bg-rose-500 transition-all"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between text-xs mb-1">
+                  <span className="font-medium text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+                    Carbs: {consumedCarbs} / {stats.macros.carbsGrams} g
+                  </span>
+                  <span className="text-zinc-600 dark:text-zinc-400">
+                    {Math.min(
+                      100,
+                      Math.round(
+                        (consumedCarbs / Math.max(1, stats.macros.carbsGrams)) *
+                          100
+                      )
+                    )}
+                    % ({carbsPct}% split)
+                  </span>
+                </div>
+                <div className="h-2 bg-zinc-100 dark:bg-[#09090b] rounded-full overflow-hidden border border-zinc-200 dark:border-zinc-800">
+                  <div
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        Math.round(
+                          (consumedCarbs / Math.max(1, stats.macros.carbsGrams)) *
+                            100
+                        )
+                      )}%`,
+                    }}
+                    className="h-full bg-amber-500 transition-all"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between text-xs mb-1">
+                  <span className="font-medium text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-cyan-500" />
+                    Fats: {consumedFats} / {stats.macros.fatsGrams} g
+                  </span>
+                  <span className="text-zinc-600 dark:text-zinc-400">
+                    {Math.min(
+                      100,
+                      Math.round(
+                        (consumedFats / Math.max(1, stats.macros.fatsGrams)) *
+                          100
+                      )
+                    )}
+                    % ({fatsPct}% split)
+                  </span>
+                </div>
+                <div className="h-2 bg-zinc-100 dark:bg-[#09090b] rounded-full overflow-hidden border border-zinc-200 dark:border-zinc-800">
+                  <div
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        Math.round(
+                          (consumedFats / Math.max(1, stats.macros.fatsGrams)) *
+                            100
+                        )
+                      )}%`,
+                    }}
+                    className="h-full bg-cyan-500 transition-all"
+                  />
+                </div>
+              </div>
+
+              <div className="p-2.5 rounded-xl bg-zinc-50 dark:bg-[#09090b] border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-700 dark:text-zinc-300">
+                <span>
+                  Daily Target:{" "}
+                  <strong className="text-zinc-900 dark:text-white">
+                    {stats.targetCalories} kcal
+                  </strong>
+                </span>
+                <span>Maintenance TDEE: {stats.tdee} kcal</span>
+                <span className="font-semibold text-amber-700 dark:text-amber-300">
+                  {energyDelta > 0 ? `+${energyDelta}` : energyDelta} kcal{" "}
+                  {energyDelta < 0
+                    ? "deficit"
+                    : energyDelta > 0
+                    ? "surplus"
+                    : "maintenance"}
+                </span>
+              </div>
+            </div>
+          </div>
+        </Card>
+
+        {/* Hydration Tracker with Dual Layered SVG Wave */}
+        <Card
+          padding="md"
+          className="lg:col-span-5 relative overflow-hidden flex flex-col justify-between space-y-5"
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 600 120"
+            preserveAspectRatio="none"
+            className="absolute bottom-0 inset-x-0 w-full h-28 pointer-events-none"
+          >
+            <path
+              fill="currentColor"
+              className="text-sky-500/15 dark:text-sky-500/20"
+              d="M0,45 C120,85 240,12 360,48 C460,78 540,28 600,40 L600,120 L0,120 Z"
+            />
+            <path
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              className="text-sky-500/60 dark:text-cyan-400/70"
+              d="M0,45 C120,85 240,12 360,48 C460,78 540,28 600,40"
+            />
+            <path
+              fill="currentColor"
+              className="text-cyan-500/10 dark:text-cyan-400/15"
+              d="M0,68 C150,28 300,90 450,55 C530,38 570,58 600,52 L600,120 L0,120 Z"
+            />
+          </svg>
+
+          <div className="relative z-10 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-white">
+              <Droplet className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+              <span>Hydration Tracker</span>
+            </div>
+            <div className="flex items-center gap-1.5">
               <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setShowLogForm(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
                 variant="secondary"
                 size="sm"
-                disabled={submitting}
+                onClick={() => handleAddGlass(-1)}
+                disabled={glassesLogged === 0}
+                aria-label="Remove one glass of water"
               >
-                <Check className="w-3.5 h-3.5" />
-                {submitting ? "Saving..." : "Save check-in"}
+                -1
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => handleAddGlass(1)}
+              >
+                <Plus className="w-3.5 h-3.5" /> Add glass
               </Button>
             </div>
-          </form>
-        </Card>
-      )}
+          </div>
 
-      {/* 4 Summary KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 tabular-nums">
-        <Card padding="sm" className="space-y-1.5">
-          <div className="flex items-center justify-between text-xs text-zinc-600 dark:text-zinc-400">
-            <span className="inline-flex items-center gap-1.5 font-medium">
-              <Calendar className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              Weight Progress
-            </span>
-            {hasTrend && (
-              <span className="text-emerald-600 dark:text-emerald-400 font-medium inline-flex items-center gap-0.5">
-                {summary.weightDeltaKg > 0 ? (
-                  <TrendingUp className="w-3 h-3" />
-                ) : (
-                  <TrendingDown className="w-3 h-3" />
-                )}
-                {summary.weightDeltaKg >= 0 ? "+" : ""}
-                {summary.weightDeltaKg} kg
-              </span>
-            )}
-          </div>
-          <div className="text-lg font-bold text-zinc-900 dark:text-white">
-            {summary.currentWeightKg} kg → Goal {summary.targetWeightKg} kg
-          </div>
-          <p className="text-xs text-zinc-600 dark:text-zinc-400">
-            {hasTrend
-              ? `Start ${summary.startWeightKg} kg`
-              : "Log one more check-in to see your trend"}
-          </p>
-        </Card>
-
-        <Card padding="sm" className="space-y-1.5">
-          <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-600 dark:text-zinc-400">
-            <Target className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            Goal Progress
-          </div>
-          <div className="flex items-center gap-3">
-            <CircularGoalRing
-              pct={hasTrend ? summary.goalCompletionPct : 0}
-            />
-            <div>
-              <div className="text-base font-bold text-zinc-900 dark:text-white">
-                {hasTrend ? `${summary.goalCompletionPct}% of target` : "—"}
+          <div className="relative z-10 flex items-center gap-4 tabular-nums py-2">
+            <div className="w-12 h-12 rounded-2xl bg-sky-100 dark:bg-sky-500/15 border border-sky-200 dark:border-sky-500/30 flex items-center justify-center text-sky-600 dark:text-sky-400 flex-shrink-0">
+              <Droplet className="w-6 h-6" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="text-2xl font-bold text-zinc-900 dark:text-white">
+                {waterLoggedLiters} L{" "}
+                <span className="text-sm font-normal text-zinc-600 dark:text-zinc-400">
+                  / {stats.waterLiters} L
+                </span>
               </div>
-              <p className="text-xs text-zinc-600 dark:text-zinc-400">
-                {hasTrend
-                  ? `${Math.abs(summary.remainingToGoalKg)} kg remaining`
-                  : "Log one more check-in to see your trend"}
+              <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
+                {glassesLogged} / {targetGlasses} glasses (250 ml) · {waterPct}% ·{" "}
+                {hydrationText}
               </p>
             </div>
           </div>
         </Card>
-
-        <Card padding="sm" className="space-y-1.5">
-          <div className="flex items-center justify-between text-xs text-zinc-600 dark:text-zinc-400">
-            <span className="inline-flex items-center gap-1.5 font-medium">
-              <HeartPulse className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              Body Fat &amp; Composition
-            </span>
-            {hasTrend && (
-              <span className="font-medium text-zinc-700 dark:text-zinc-300">
-                {summary.bodyFatDelta >= 0 ? "+" : ""}
-                {summary.bodyFatDelta}%
-              </span>
-            )}
-          </div>
-          <div className="text-lg font-bold text-zinc-900 dark:text-white">
-            {stats.bodyFatPct}% Body Fat
-          </div>
-          <p className="text-xs text-zinc-600 dark:text-zinc-400">
-            {hasTrend
-              ? `Lean ${stats.leanBodyMassKg} kg · BMI ${stats.bmi}`
-              : "Log one more check-in to see your trend"}
-          </p>
-        </Card>
-
-        <Card padding="sm" className="space-y-1.5">
-          <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-600 dark:text-zinc-400">
-            <Activity className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            Weekly Consistency
-          </div>
-          <div className="text-lg font-bold text-zinc-900 dark:text-white flex items-center gap-1.5">
-            <span>
-              {consistencyPct}% · {streakDays}-day streak
-            </span>
-            <Flame className="w-4 h-4 text-amber-500" />
-          </div>
-          <p className="text-xs text-zinc-600 dark:text-zinc-400">
-            {summary.workoutsCompleted} /{" "}
-            {pluralize(summary.totalCheckIns, "entry", "entries")} with workouts
-          </p>
-        </Card>
       </div>
 
-      {/* Middle 3-Column Bento Row: Workout Plan, Daily Goals Checklist, Cardio & Conditioning */}
+      {/* Bottom 3-Column Execution Bento: Workout & Habits, Daily Goals & Cardio, Curated Meals */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {/* Card 1: Today's Workout Plan */}
-        <Card
-          padding="md"
-          className="border-emerald-300/60 dark:border-emerald-900/50 flex flex-col justify-between space-y-4"
-        >
+        {/* Column 1: Today's Workout Plan & Habits */}
+        <Card padding="md" className="flex flex-col justify-between space-y-4">
           <div className="space-y-3">
-            <div className="flex items-start gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center flex-shrink-0">
-                <Dumbbell className="w-4 h-4" />
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center flex-shrink-0">
+                  <Dumbbell className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">
+                    Today&apos;s Workout Plan
+                  </h3>
+                  <p className="text-xs text-emerald-700 dark:text-emerald-400">
+                    45-60 min · {exercises.length} Exercises
+                  </p>
+                </div>
               </div>
-              <div>
-                <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">
-                  Today&apos;s Workout Plan
-                </h3>
-                <p className="text-xs text-emerald-700 dark:text-emerald-400">
-                  Target: 45-60 min · {exercises.length} Exercises
-                </p>
-              </div>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={advanceNextExercise}
+                disabled={completedExercises === exercises.length}
+              >
+                {completedExercises === exercises.length ? "Done" : "Advance"}
+              </Button>
             </div>
 
             <div className="space-y-2">
@@ -1109,7 +847,7 @@ export default function ProgressReport({
                   key={ex.id}
                   type="button"
                   onClick={() => cycleExercise(ex.id)}
-                  className="w-full flex items-center justify-between gap-2 text-left text-xs p-2 rounded-xl bg-zinc-50 dark:bg-[#09090b] border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  className="w-full flex items-center justify-between gap-2 text-left text-xs p-2 rounded-xl bg-zinc-50 dark:bg-[#09090b] border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 transition cursor-pointer"
                 >
                   <div className="min-w-0">
                     <div className="font-medium text-zinc-900 dark:text-zinc-100 truncate">
@@ -1137,34 +875,60 @@ export default function ProgressReport({
                 </button>
               ))}
             </div>
-          </div>
 
-          <div className="pt-2 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3">
-            <div className="flex-1 space-y-1 tabular-nums">
+            <div className="space-y-1 tabular-nums">
               <div className="h-1.5 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
                 <div
-                  style={{ width: `${workoutProgressPct}%` }}
+                  style={{ width: `${workoutPct}%` }}
                   className="h-full bg-emerald-500 transition-all"
                 />
               </div>
               <div className="text-[11px] text-zinc-600 dark:text-zinc-400">
-                {workoutProgressPct}% Complete · Click exercise to update
+                {workoutPct}% Complete · Click exercise to cycle status
               </div>
             </div>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={advanceNextExercise}
-              disabled={completedExercises === exercises.length}
-            >
-              {completedExercises === exercises.length
-                ? "All Done"
-                : "Start / Resume"}
-            </Button>
+          </div>
+
+          <div className="pt-3 border-t border-zinc-200 dark:border-zinc-800 space-y-2">
+            <div className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
+              Daily Habits Check
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {habitItems.map(({ key, label, icon: Icon }) => {
+                const done = habits[key];
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => toggleHabit(key)}
+                    aria-pressed={done}
+                    className={`px-2.5 py-2 rounded-xl border flex items-center justify-between text-xs transition cursor-pointer ${
+                      done
+                        ? "bg-emerald-50 dark:bg-emerald-950/35 border-emerald-300 dark:border-emerald-800/70 text-zinc-900 dark:text-white"
+                        : "bg-zinc-50 dark:bg-[#09090b] border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300"
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1.5 font-medium">
+                      <Icon className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                      {label}
+                    </span>
+                    <span
+                      className={`w-4 h-4 rounded-full flex items-center justify-center border ${
+                        done
+                          ? "bg-emerald-500 border-emerald-500 text-white"
+                          : "border-zinc-300 dark:border-zinc-700 text-transparent"
+                      }`}
+                    >
+                      <Check className="w-2.5 h-2.5" />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </Card>
 
-        {/* Card 2: Daily Goals Checklist */}
+        {/* Column 2: Daily Goals & Cardio */}
         <Card padding="md" className="flex flex-col justify-between space-y-4">
           <div className="space-y-3">
             <div className="flex items-center justify-between text-sm font-semibold text-zinc-900 dark:text-white">
@@ -1172,23 +936,16 @@ export default function ProgressReport({
                 <CheckSquare className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                 Daily Goals Checklist
               </span>
+              <span className="text-xs text-emerald-600 dark:text-emerald-400 tabular-nums">
+                {goalsPct}%
+              </span>
             </div>
 
-            <div className="space-y-1.5 tabular-nums">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-zinc-900 dark:text-white">
-                  {completedGoalsCount} / {goals.length} Done
-                </span>
-                <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
-                  {dailyGoalsPct}%
-                </span>
-              </div>
-              <div className="h-1.5 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
-                <div
-                  style={{ width: `${dailyGoalsPct}%` }}
-                  className="h-full bg-emerald-500 transition-all"
-                />
-              </div>
+            <div className="h-1.5 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
+              <div
+                style={{ width: `${goalsPct}%` }}
+                className="h-full bg-emerald-500 transition-all"
+              />
             </div>
 
             <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
@@ -1196,8 +953,8 @@ export default function ProgressReport({
                 <button
                   key={goal.id}
                   type="button"
-                  onClick={() => toggleDailyGoal(goal.id)}
-                  className="w-full flex items-center justify-between gap-2 text-left text-xs py-1.5 px-2 rounded-lg hover:bg-zinc-50 dark:hover:bg-[#09090b] transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  onClick={() => toggleGoal(goal.id)}
+                  className="w-full flex items-center justify-between gap-2 text-left text-xs py-1.5 px-2 rounded-lg hover:bg-zinc-50 dark:hover:bg-[#09090b] transition cursor-pointer"
                 >
                   <span className="flex items-center gap-2 min-w-0">
                     <span
@@ -1225,59 +982,49 @@ export default function ProgressReport({
                 </button>
               ))}
             </div>
+
+            <form onSubmit={handleAddDailyGoal} className="flex gap-2">
+              <input
+                aria-label="Add custom daily goal"
+                type="text"
+                value={newGoalText}
+                onChange={(e) => setNewGoalText(e.target.value)}
+                placeholder="+ Add custom daily goal"
+                className="flex-1 h-9 bg-zinc-50 dark:bg-[#09090b] border border-zinc-300 dark:border-zinc-800 rounded-xl px-3 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-500 dark:placeholder-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              />
+              {newGoalText.trim() && (
+                <Button type="submit" variant="secondary" size="sm">
+                  Add
+                </Button>
+              )}
+            </form>
           </div>
 
-          <form onSubmit={handleAddDailyGoal} className="flex gap-2">
-            <input
-              aria-label="Add custom daily goal"
-              type="text"
-              value={newGoalText}
-              onChange={(e) => setNewGoalText(e.target.value)}
-              placeholder="+ Add custom daily goal"
-              className="flex-1 h-9 bg-zinc-50 dark:bg-[#09090b] border border-zinc-300 dark:border-zinc-800 rounded-xl px-3 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-500 dark:placeholder-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-            />
-            {newGoalText.trim() && (
-              <Button type="submit" variant="secondary" size="sm">
-                Add
-              </Button>
-            )}
-          </form>
-        </Card>
-
-        {/* Card 3: Cardio & Conditioning Log */}
-        <Card padding="md" className="flex flex-col justify-between space-y-4">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
-                  <Flame className="w-4 h-4 text-amber-500" />
-                  Cardio &amp; Conditioning
-                </h3>
-                <p className="text-xs text-zinc-600 dark:text-zinc-400">
-                  Endurance &amp; daily movement
-                </p>
-              </div>
+          {/* Cardio Distances */}
+          <div className="pt-3 border-t border-zinc-200 dark:border-zinc-800 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-zinc-900 dark:text-white inline-flex items-center gap-1.5">
+                <Flame className="w-3.5 h-3.5 text-amber-500" />
+                Cardio &amp; Distances (~{estimatedCardioKcal} kcal)
+              </span>
               <Button
                 variant="secondary"
                 size="sm"
                 onClick={() => setShowCardioInput(!showCardioInput)}
               >
-                <Plus className="w-3.5 h-3.5" /> Add km
+                <Plus className="w-3 h-3" /> Add km
               </Button>
             </div>
 
             {showCardioInput && (
-              <form
-                onSubmit={handleAddCardioDistance}
-                className="flex items-center gap-2"
-              >
+              <form onSubmit={handleAddCardio} className="flex items-center gap-1.5">
                 <select
-                  aria-label="Cardio modality"
+                  aria-label="Cardio type"
                   value={cardioSport}
                   onChange={(e) =>
                     setCardioSport(e.target.value as keyof CardioDistances)
                   }
-                  className="h-8 bg-zinc-50 dark:bg-[#09090b] border border-zinc-300 dark:border-zinc-800 rounded-lg px-2 text-xs text-zinc-900 dark:text-zinc-100"
+                  className="h-8 bg-zinc-50 dark:bg-[#09090b] border border-zinc-300 dark:border-zinc-800 rounded-lg px-2 text-xs"
                 >
                   <option value="running">Running</option>
                   <option value="swimming">Swimming</option>
@@ -1288,7 +1035,6 @@ export default function ProgressReport({
                   type="number"
                   step="0.1"
                   min={0.1}
-                  max={300}
                   placeholder="km"
                   value={cardioKmInput}
                   onChange={(e) => setCardioKmInput(e.target.value)}
@@ -1300,225 +1046,59 @@ export default function ProgressReport({
               </form>
             )}
 
-            <div className="space-y-1.5">
-              <div className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
-                Cardio &amp; Distances (km)
-              </div>
-              <div className="flex flex-wrap gap-1.5 tabular-nums text-[11px]">
-                <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-zinc-50 dark:bg-[#09090b] border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200">
-                  <Footprints className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                  Run: {cardio.running} km
-                </span>
-                <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-zinc-50 dark:bg-[#09090b] border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200">
-                  <Waves className="w-3 h-3 text-sky-600 dark:text-sky-400" />
-                  Swim: {cardio.swimming} km
-                </span>
-                <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-zinc-50 dark:bg-[#09090b] border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200">
-                  <Bike className="w-3 h-3 text-amber-600 dark:text-amber-400" />
-                  Cycle: {cardio.cycling} km
-                </span>
-              </div>
+            <div className="flex flex-wrap gap-1.5 tabular-nums text-[11px]">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-50 dark:bg-[#09090b] border border-zinc-200 dark:border-zinc-800">
+                <Footprints className="w-3 h-3 text-emerald-500" />
+                Run: {cardio.running} km
+              </span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-50 dark:bg-[#09090b] border border-zinc-200 dark:border-zinc-800">
+                <Waves className="w-3 h-3 text-sky-500" />
+                Swim: {cardio.swimming} km
+              </span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-50 dark:bg-[#09090b] border border-zinc-200 dark:border-zinc-800">
+                <Bike className="w-3 h-3 text-amber-500" />
+                Cycle: {cardio.cycling} km
+              </span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-amber-700 dark:text-amber-300">
+                <Flame className="w-3 h-3" /> {streakDays}d streak
+              </span>
             </div>
-
-            <div className="space-y-1.5">
-              <div className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
-                Conditioning Habits
-              </div>
-              {condTasks.map((task) => (
-                <button
-                  key={task.id}
-                  type="button"
-                  onClick={() => toggleCondTask(task.id)}
-                  className="w-full flex items-center gap-2 text-left text-xs py-1 rounded-lg hover:bg-zinc-50 dark:hover:bg-[#09090b] transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                >
-                  <span
-                    className={`w-4 h-4 rounded flex items-center justify-center border flex-shrink-0 ${
-                      task.done
-                        ? "bg-emerald-500 border-emerald-500 text-white"
-                        : "border-zinc-300 dark:border-zinc-700 text-transparent"
-                    }`}
-                  >
-                    <Check className="w-3 h-3" />
-                  </span>
-                  <span className="text-zinc-800 dark:text-zinc-200">
-                    {task.text}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="pt-2 border-t border-zinc-200 dark:border-zinc-800 text-xs text-zinc-600 dark:text-zinc-400 flex items-center gap-1.5 tabular-nums">
-            <Flame className="w-3.5 h-3.5 text-amber-500" />
-            <span>
-              Check-in Streak: <strong className="text-zinc-900 dark:text-white">{streakDays} {streakDays === 1 ? "Day" : "Days"}</strong>
-            </span>
-          </div>
-        </Card>
-      </div>
-
-      {/* Bottom 3-Column Bento Row: Trend Chart, Check-in History, Diet Today */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Trend Chart (4 / 12) */}
-        <Card padding="md" className="lg:col-span-4 space-y-3">
-          <div className="space-y-2">
-            <div>
-              <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">
-                Trend &amp; Recorded Changes
-              </h3>
-              <p className="text-xs text-zinc-600 dark:text-zinc-400">
-                {hasTrend
-                  ? "Recorded changes over time"
-                  : "Log one more check-in to see your trend"}
-              </p>
-            </div>
-            <div className="print:hidden overflow-x-auto">
-              <Tabs
-                options={CHART_TABS}
-                value={chartMetric}
-                onChange={setChartMetric}
-                ariaLabel="Trend metric"
-              />
-            </div>
-          </div>
-
-          <TrendChart
-            entries={chartEntries}
-            metric={chartMetric}
-            targetWeightKg={profile.targetWeightKg}
-          />
-        </Card>
-
-        {/* Check-in History Table (4 / 12) */}
-        <Card padding="md" className="lg:col-span-4 space-y-3 overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">
-              Check-in History ({pluralize(filteredEntries.length, "entry", "entries")})
-            </h3>
-            <div className="print:hidden">
-              <Tabs
-                options={TIMEFRAME_TABS}
-                value={timeframe}
-                onChange={setTimeframe}
-                ariaLabel="Chart timeframe"
-              />
-            </div>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs tabular-nums">
-              <thead>
-                <tr className="border-b border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 font-medium">
-                  <th className="py-2 pr-2">Date</th>
-                  <th className="py-2 pr-2">Weight</th>
-                  <th className="py-2 pr-2">BMI</th>
-                  <th className="py-2 pr-2">Status</th>
-                  <th className="py-2 text-right print:hidden"></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
-                {filteredEntries.map((entry) => (
-                  <tr
-                    key={entry.id}
-                    className="hover:bg-zinc-50 dark:hover:bg-[#09090b]/60"
-                  >
-                    <td className="py-2.5 pr-2 text-zinc-800 dark:text-zinc-200 whitespace-nowrap font-medium">
-                      {formatShortDate(entry.recordedAt)}
-                    </td>
-                    <td className="py-2.5 pr-2 text-zinc-900 dark:text-white font-semibold whitespace-nowrap">
-                      {entry.weightKg} kg
-                    </td>
-                    <td className="py-2.5 pr-2 text-zinc-700 dark:text-zinc-300">
-                      {entry.bmi}
-                    </td>
-                    <td className="py-2.5 pr-2">
-                      {entry.workoutDone ? (
-                        <span className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/30 text-[11px] font-medium">
-                          Trained
-                        </span>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-800 text-[11px]">
-                          Baseline
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-2.5 text-right print:hidden">
-                      {entries.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => onDeleteEntry(entry.id)}
-                          title="Delete entry"
-                          aria-label={`Delete check-in from ${formatShortDate(
-                            entry.recordedAt
-                          )}`}
-                          className="p-1 text-zinc-600 dark:text-zinc-400 hover:text-red-600 dark:hover:text-red-300 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/60 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-                {filteredEntries.length === 0 && (
-                  <tr>
-                    <td
-                      colSpan={5}
-                      className="py-6 text-center text-xs text-zinc-600 dark:text-zinc-400"
-                    >
-                      No check-ins in this timeframe.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
           </div>
         </Card>
 
-        {/* Diet · What You Ate Today (4 / 12) */}
-        <Card padding="md" className="lg:col-span-4 flex flex-col justify-between space-y-3">
+        {/* Column 3: Curated Meals for Today & Diet Log */}
+        <Card padding="md" className="flex flex-col justify-between space-y-3">
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
-                <Utensils className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                Diet · What You Ate Today
-              </h3>
+              <div>
+                <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
+                  <Utensils className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  Curated Meals &amp; Diet Log
+                </h3>
+                <p className="text-[11px] text-zinc-600 dark:text-zinc-400 tabular-nums mt-0.5">
+                  {remainingKcal} kcal remaining · {remainingProtein}g protein left ({profile.dietaryPreference.replace("_", "-")})
+                </p>
+              </div>
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => setShowMealInput(!showMealInput)}
+                onClick={() => setShowMealForm(!showMealForm)}
               >
-                <Plus className="w-3.5 h-3.5" /> Add food
+                <Plus className="w-3.5 h-3.5" /> Custom
               </Button>
             </div>
 
-            <div className="space-y-1.5 tabular-nums">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-zinc-900 dark:text-white">
-                  {totalMealsKcal} / {stats.targetCalories} kcal
-                </span>
-                <span className="text-zinc-600 dark:text-zinc-400">
-                  {totalMealsProtein}g / {stats.macros.proteinGrams}g Protein
-                </span>
-              </div>
-              <div className="h-1.5 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
-                <div
-                  style={{ width: `${dietProgressPct}%` }}
-                  className="h-full bg-emerald-500 transition-all"
-                />
-              </div>
-            </div>
-
-            {showMealInput && (
+            {showMealForm && (
               <form
-                onSubmit={handleAddMeal}
+                onSubmit={handleAddCustomMeal}
                 className="p-2.5 rounded-xl bg-zinc-50 dark:bg-[#09090b] border border-zinc-200 dark:border-zinc-800 space-y-2"
               >
                 <div className="grid grid-cols-3 gap-1.5">
                   <select
-                    aria-label="Meal type"
-                    value={mealLabel}
-                    onChange={(e) => setMealLabel(e.target.value)}
-                    className="h-8 bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 rounded-lg px-2 text-xs text-zinc-900 dark:text-zinc-100"
+                    aria-label="Meal slot"
+                    value={customSlot}
+                    onChange={(e) => setCustomSlot(e.target.value)}
+                    className="h-8 bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 rounded-lg px-2 text-xs"
                   >
                     <option value="Breakfast">Breakfast</option>
                     <option value="Lunch">Lunch</option>
@@ -1530,17 +1110,17 @@ export default function ProgressReport({
                     type="number"
                     min={1}
                     placeholder="kcal"
-                    value={mealKcal}
-                    onChange={(e) => setMealKcal(e.target.value)}
+                    value={customKcal}
+                    onChange={(e) => setCustomKcal(e.target.value)}
                     className="h-8 bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 rounded-lg px-2 text-xs tabular-nums"
                   />
                   <input
                     aria-label="Protein grams"
                     type="number"
                     min={0}
-                    placeholder="Protein g"
-                    value={mealProtein}
-                    onChange={(e) => setMealProtein(e.target.value)}
+                    placeholder="P (g)"
+                    value={customProtein}
+                    onChange={(e) => setCustomProtein(e.target.value)}
                     className="h-8 bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 rounded-lg px-2 text-xs tabular-nums"
                   />
                 </div>
@@ -1548,9 +1128,9 @@ export default function ProgressReport({
                   <input
                     aria-label="Food description"
                     type="text"
-                    placeholder="e.g., Grilled chicken & rice"
-                    value={mealName}
-                    onChange={(e) => setMealName(e.target.value)}
+                    placeholder="e.g., Paneer wrap"
+                    value={customName}
+                    onChange={(e) => setCustomName(e.target.value)}
                     className="flex-1 h-8 bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 rounded-lg px-2.5 text-xs"
                   />
                   <Button type="submit" variant="secondary" size="sm">
@@ -1560,43 +1140,82 @@ export default function ProgressReport({
               </form>
             )}
 
-            <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1 text-xs tabular-nums">
-              {meals.map((m) => (
-                <div
-                  key={m.id}
-                  className="flex items-center justify-between gap-2 py-1.5 px-2 rounded-lg bg-zinc-50 dark:bg-[#09090b] border border-zinc-200 dark:border-zinc-800"
-                >
-                  <div className="min-w-0 truncate">
-                    <span className="font-semibold text-zinc-900 dark:text-white">
-                      {m.meal}:
-                    </span>{" "}
-                    <span className="text-zinc-700 dark:text-zinc-300">
-                      {m.name}
-                    </span>{" "}
-                    <span className="text-zinc-500 dark:text-zinc-400">
-                      — {m.kcal} kcal · {m.protein}g
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveMeal(m.id)}
-                    aria-label={`Remove ${m.name}`}
-                    className="text-zinc-500 hover:text-red-500 p-0.5 cursor-pointer"
+            {/* Curated Recommendations */}
+            <div className="space-y-1.5">
+              {curatedMeals.map((meal) => {
+                const alreadyLogged = loggedMeals.some(
+                  (m) => m.name === meal.name
+                );
+                return (
+                  <div
+                    key={meal.id}
+                    className="p-2.5 rounded-xl bg-zinc-50 dark:bg-[#09090b] border border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2 text-xs"
                   >
-                    <Trash2 className="w-3 h-3" />
-                  </button>
-                </div>
-              ))}
-              {meals.length === 0 && (
-                <p className="text-xs text-zinc-600 dark:text-zinc-400 py-4 text-center border border-dashed border-zinc-300 dark:border-zinc-800 rounded-xl">
-                  Log what you ate today with &ldquo;+ Add food&rdquo;.
-                </p>
-              )}
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-semibold text-zinc-900 dark:text-white truncate">
+                          {meal.slot}: {meal.name}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-zinc-600 dark:text-zinc-400 flex flex-wrap items-center gap-2 mt-0.5 tabular-nums">
+                        <span>
+                          {meal.kcal} kcal · {meal.protein}g P · {meal.carbs}g C
+                        </span>
+                        <span className="inline-flex items-center gap-0.5">
+                          <Clock className="w-3 h-3" /> {meal.prepTime}
+                        </span>
+                      </div>
+                    </div>
+                    <Button
+                      variant={alreadyLogged ? "ghost" : "secondary"}
+                      size="sm"
+                      disabled={alreadyLogged}
+                      onClick={() => handleLogCuratedMeal(meal)}
+                    >
+                      {alreadyLogged ? (
+                        <span className="text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1">
+                          <Check className="w-3 h-3" /> Logged
+                        </span>
+                      ) : (
+                        <>
+                          <Plus className="w-3 h-3" /> Log
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                );
+              })}
             </div>
+
+            {/* Today's Logged Foods */}
+            {loggedMeals.length > 0 && (
+              <div className="space-y-1 pt-1 max-h-28 overflow-y-auto text-[11px] tabular-nums">
+                {loggedMeals.map((m) => (
+                  <div
+                    key={m.id}
+                    className="flex items-center justify-between gap-2 px-2 py-1 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900/50"
+                  >
+                    <span className="truncate text-zinc-800 dark:text-zinc-200">
+                      <strong>{m.slot}:</strong> {m.name} ({m.kcal} kcal ·{" "}
+                      {m.protein}g P)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveMeal(m.id)}
+                      aria-label={`Remove ${m.name}`}
+                      className="text-zinc-500 hover:text-red-500 cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="pt-2 border-t border-zinc-200 dark:border-zinc-800 text-xs text-zinc-600 dark:text-zinc-400 tabular-nums">
-            Total logged: {totalMealsKcal} kcal · {totalMealsProtein}g protein
+            Total logged today: {consumedKcal} / {stats.targetCalories} kcal ·{" "}
+            {consumedProtein}g / {stats.macros.proteinGrams}g protein
           </div>
         </Card>
       </div>

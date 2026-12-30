@@ -27,30 +27,38 @@ import {
   LogOut,
   MessageSquare,
   Settings,
-  TrendingUp,
+  Target,
 } from "lucide-react";
 
 type ActiveTab = "dashboard" | "report" | "chat" | "settings";
 
-const NAV_TABS: TabOption<ActiveTab>[] = [
+interface NavTabItem extends TabOption<ActiveTab> {
+  mobileLabel: string;
+}
+
+const NAV_TABS: NavTabItem[] = [
   {
     id: "dashboard",
-    label: "Overview",
+    label: "Dashboard",
+    mobileLabel: "Dashboard",
     icon: <LayoutDashboard className="w-3.5 h-3.5" />,
   },
   {
     id: "report",
-    label: "Progress",
-    icon: <TrendingUp className="w-3.5 h-3.5" />,
+    label: "Daily Progress",
+    mobileLabel: "Daily",
+    icon: <Target className="w-3.5 h-3.5" />,
   },
   {
     id: "chat",
     label: "AI Coach",
+    mobileLabel: "Coach",
     icon: <MessageSquare className="w-3.5 h-3.5" />,
   },
   {
     id: "settings",
     label: "Account",
+    mobileLabel: "Account",
     icon: <Settings className="w-3.5 h-3.5" />,
   },
 ];
@@ -79,7 +87,6 @@ export default function Home() {
   const [session, setSession] = useState<UserSessionPayload | null>(null);
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [activeTab, setActiveTab] = useState<ActiveTab>("dashboard");
-  const [openLogFormOnReport, setOpenLogFormOnReport] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [chatLoading, setChatLoading] = useState(false);
 
@@ -200,7 +207,11 @@ export default function Home() {
   const sendMessage = async (textToSend: string) => {
     if (!textToSend.trim() || chatLoading || !session) return;
 
-    const userMessage: ChatMessage = { role: "user", content: textToSend.trim() };
+    const userMessage: ChatMessage = {
+      role: "user",
+      content: textToSend.trim(),
+      createdAt: new Date().toISOString(),
+    };
     const optimisticMessages = [...session.chatMessages, userMessage];
 
     setSession({
@@ -227,7 +238,11 @@ export default function Home() {
                 ...prev,
                 chatMessages: [
                   ...optimisticMessages,
-                  { role: "assistant", content: data.content },
+                  {
+                    role: "assistant",
+                    content: data.content,
+                    createdAt: new Date().toISOString(),
+                  },
                 ],
               }
             : prev
@@ -242,6 +257,7 @@ export default function Home() {
                   {
                     role: "assistant",
                     content: data.error || "Unable to reach the coach service.",
+                    createdAt: new Date().toISOString(),
                   },
                 ],
               }
@@ -259,6 +275,7 @@ export default function Home() {
                   role: "assistant",
                   content:
                     err instanceof Error ? err.message : "Network error.",
+                  createdAt: new Date().toISOString(),
                 },
               ],
             }
@@ -269,24 +286,9 @@ export default function Home() {
     }
   };
 
-  const handleAskAIFromDashboard = (prompt: string) => {
+  const handleAskAI = (prompt: string) => {
     setActiveTab("chat");
     sendMessage(prompt);
-  };
-
-  const handleAskAIProgressReview = () => {
-    if (!session) return;
-    const { progressSummary: s, profile, stats } = session;
-    setActiveTab("chat");
-    sendMessage(
-      `Review my progress: started at ${s.startWeightKg} kg, currently ${s.currentWeightKg} kg (${
-        s.weightDeltaKg >= 0 ? "+" : ""
-      }${s.weightDeltaKg} kg across ${s.totalCheckIns} check-ins, ${
-        s.workoutsCompleted
-      } workouts logged). Target weight is ${profile.targetWeightKg} kg; current BMI ${
-        stats.bmi
-      }, body fat ${stats.bodyFatPct}%. What should I adjust next?`
-    );
   };
 
   const handleClearChat = async () => {
@@ -298,7 +300,8 @@ export default function Home() {
         chatMessages: [
           {
             role: "assistant",
-            content: `Conversation cleared, ${session.profile.name}. Your saved metrics and progress logs are unchanged.`,
+            content: `Conversation cleared, ${session.profile.name}. Your ${session.stats.adaptivePhase} calibration (${session.stats.targetCalories} kcal) and check-in history remain active.`,
+            createdAt: new Date().toISOString(),
           },
         ],
       });
@@ -340,8 +343,8 @@ export default function Home() {
 
   if (session.requiresPasswordSetup) {
     return (
-      <div className="min-h-screen bg-zinc-50 dark:bg-[#09090b] text-zinc-900 dark:text-zinc-100 flex items-center justify-center p-4">
-        <div className="w-full max-w-[440px] space-y-4">
+      <div className="min-h-screen bg-zinc-50 dark:bg-[#09090b] text-zinc-900 dark:text-zinc-100 flex items-center justify-center p-4 relative overflow-hidden">
+        <div className="w-full max-w-[440px] space-y-4 relative z-10">
           <div className="flex items-center justify-between px-1">
             <div className="flex items-center gap-4">
               <div className="w-10 h-10 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
@@ -422,12 +425,32 @@ export default function Home() {
     session;
 
   return (
-    <div className="flex flex-col h-screen bg-zinc-50 dark:bg-[#09090b] text-zinc-900 dark:text-zinc-100">
-      {/* Top Bar — non-clipping flex layout matching max-w-7xl */}
-      <header className="h-14 border-b border-zinc-200 dark:border-zinc-800 bg-white/95 dark:bg-zinc-950/95 backdrop-blur sticky top-0 z-30 print:hidden flex-shrink-0">
+    <div className="flex flex-col h-screen bg-zinc-50 dark:bg-[#09090b] text-zinc-900 dark:text-zinc-100 relative overflow-hidden">
+      {/* Ambient Photographic + Atmospheric Background Canvas */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-0 overflow-hidden print:hidden"
+      >
+        <img
+          src="/images/hero-dashboard-dark.jpg"
+          alt=""
+          className="hidden dark:block w-full h-full object-cover opacity-[0.16] scale-105 blur-[2px]"
+        />
+        <img
+          src="/images/hero-dashboard-light.jpg"
+          alt=""
+          className="block dark:hidden w-full h-full object-cover opacity-[0.18] scale-105 blur-[2px]"
+        />
+        <div className="absolute -top-32 -left-32 w-[520px] h-[520px] rounded-full bg-emerald-500/10 dark:bg-emerald-500/15 blur-3xl" />
+        <div className="absolute -bottom-40 -right-24 w-[520px] h-[520px] rounded-full bg-cyan-500/10 dark:bg-teal-500/12 blur-3xl" />
+        <div className="absolute inset-0 bg-gradient-to-b from-white/75 via-zinc-50/85 to-zinc-100/95 dark:from-[#09090b]/75 dark:via-[#09090b]/85 dark:to-[#09090b]/95" />
+      </div>
+
+      {/* Top Bar */}
+      <header className="h-14 border-b border-zinc-200/90 dark:border-zinc-800/90 bg-white/85 dark:bg-zinc-950/85 backdrop-blur-md sticky top-0 z-30 print:hidden flex-shrink-0">
         <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2.5 flex-shrink-0">
-            <div className="w-8 h-8 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
+            <div className="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
               <Dumbbell className="w-4 h-4" />
             </div>
             <span className="font-semibold text-base text-zinc-900 dark:text-white tracking-tight">
@@ -435,16 +458,13 @@ export default function Home() {
             </span>
           </div>
 
-          {/* Desktop / Tablet Navigation Tabs */}
+          {/* Desktop / Tablet Pill Navigation */}
           <div className="hidden md:flex flex-shrink-0">
             <Tabs
               options={NAV_TABS}
               value={activeTab}
               variant="pill"
-              onChange={(nextTab) => {
-                if (nextTab !== "report") setOpenLogFormOnReport(false);
-                setActiveTab(nextTab);
-              }}
+              onChange={setActiveTab}
               ariaLabel="Primary navigation"
             />
           </div>
@@ -454,7 +474,7 @@ export default function Home() {
             <button
               type="button"
               onClick={() => setIsEditModalOpen(true)}
-              className="flex items-center gap-2 pl-1.5 pr-2.5 h-8 bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 rounded-full border border-zinc-200 dark:border-zinc-800 transition text-xs cursor-pointer min-w-0 max-w-[140px] sm:max-w-[210px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className="flex items-center gap-2 pl-1.5 pr-2.5 h-8 bg-zinc-100/90 dark:bg-zinc-900/90 hover:bg-zinc-200 dark:hover:bg-zinc-800 rounded-full border border-zinc-200 dark:border-zinc-800 transition text-xs cursor-pointer min-w-0 max-w-[140px] sm:max-w-[210px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               <div className="w-5 h-5 rounded-full bg-emerald-600 flex items-center justify-center text-white text-[11px] font-semibold flex-shrink-0">
                 {profile.name.charAt(0).toUpperCase()}
@@ -467,7 +487,7 @@ export default function Home() {
               </span>
             </button>
 
-            <span className="hidden lg:inline-flex items-center gap-1.5 px-2.5 h-8 rounded-full bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-medium tabular-nums flex-shrink-0">
+            <span className="hidden lg:inline-flex items-center gap-1.5 px-2.5 h-8 rounded-full bg-amber-50/90 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-medium tabular-nums flex-shrink-0">
               <Flame className="w-3.5 h-3.5" />
               Streak: {streakDays} {streakDays === 1 ? "Day" : "Days"}
             </span>
@@ -479,7 +499,7 @@ export default function Home() {
               onClick={handleLogout}
               title="Sign out"
               aria-label="Sign out"
-              className="h-8 w-8 inline-flex items-center justify-center bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:text-red-600 dark:hover:text-red-300 rounded-xl border border-zinc-300 dark:border-zinc-800 transition cursor-pointer flex-shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className="h-8 w-8 inline-flex items-center justify-center bg-white/90 dark:bg-zinc-900/90 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:text-red-600 dark:hover:text-red-300 rounded-xl border border-zinc-300 dark:border-zinc-800 transition cursor-pointer flex-shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               <LogOut className="w-4 h-4" />
             </button>
@@ -488,19 +508,20 @@ export default function Home() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 overflow-hidden relative">
+      <main className="flex-1 overflow-hidden relative z-10">
         {activeTab === "dashboard" && (
           <div className="h-full overflow-y-auto px-4 sm:px-6 pt-5 pb-24 md:pb-8">
             <FitnessDashboard
               profile={profile}
               stats={stats}
+              entries={progressLogs}
+              summary={progressSummary}
+              streakDays={streakDays}
               onEditProfile={() => setIsEditModalOpen(true)}
               onQuickWeightUpdate={handleQuickWeightUpdate}
-              onAskAI={handleAskAIFromDashboard}
-              onOpenReport={(openForm?: boolean) => {
-                setOpenLogFormOnReport(Boolean(openForm));
-                setActiveTab("report");
-              }}
+              onLogCheckIn={handleLogCheckIn}
+              onDeleteEntry={handleDeleteEntry}
+              onAskAI={handleAskAI}
             />
           </div>
         )}
@@ -510,13 +531,9 @@ export default function Home() {
             <ProgressReport
               profile={profile}
               stats={stats}
-              entries={progressLogs}
               summary={progressSummary}
               streakDays={streakDays}
-              initialOpenLogForm={openLogFormOnReport}
-              onLogCheckIn={handleLogCheckIn}
-              onDeleteEntry={handleDeleteEntry}
-              onAskAIProgress={handleAskAIProgressReview}
+              onAskAI={handleAskAI}
             />
           </div>
         )}
@@ -525,16 +542,18 @@ export default function Home() {
           <CoachView
             profile={profile}
             stats={stats}
+            summary={progressSummary}
             messages={chatMessages}
             loading={chatLoading}
             streakDays={streakDays}
             onSendMessage={sendMessage}
             onClearChat={handleClearChat}
+            onGoToDailyProgress={() => setActiveTab("report")}
           />
         )}
 
         {activeTab === "settings" && (
-          <div className="h-full overflow-y-auto px-4 sm:px-6 pt-6 pb-24 md:pb-8">
+          <div className="h-full overflow-y-auto px-4 sm:px-6 pt-5 pb-24 md:pb-8">
             <AccountView
               profile={profile}
               stats={stats}
@@ -550,7 +569,7 @@ export default function Home() {
       {/* Mobile Bottom Tab Bar */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 h-16 bg-white/95 dark:bg-zinc-950/95 backdrop-blur border-t border-zinc-200 dark:border-zinc-800 grid grid-cols-4 px-2 print:hidden"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 h-16 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md border-t border-zinc-200 dark:border-zinc-800 grid grid-cols-4 px-2 print:hidden"
       >
         {NAV_TABS.map((tab) => {
           const active = activeTab === tab.id;
@@ -567,7 +586,7 @@ export default function Home() {
               }`}
             >
               {tab.icon}
-              <span>{tab.label}</span>
+              <span>{tab.mobileLabel}</span>
             </button>
           );
         })}

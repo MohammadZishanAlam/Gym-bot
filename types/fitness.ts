@@ -47,6 +47,13 @@ export interface UserProfile {
   updatedAt: string;
 }
 
+export type AdaptivePhase =
+  | "Fat Loss"
+  | "Final Taper"
+  | "Lean Build"
+  | "Maintenance"
+  | "Endurance Fuel";
+
 export interface BiometricStats {
   bmi: number;
   bmiCategory: "Underweight" | "Normal weight" | "Overweight" | "Obesity";
@@ -56,7 +63,10 @@ export interface BiometricStats {
   fatMassKg: number;
   bmr: number;
   tdee: number;
+  activityMultiplier: number;
   targetCalories: number;
+  adaptivePhase: AdaptivePhase;
+  adaptiveReason: string;
   macros: {
     proteinGrams: number;
     proteinKcal: number;
