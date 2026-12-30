@@ -1,9 +1,16 @@
 import type { Metadata } from "next";
+import { Inter } from "next/font/google";
 import "./globals.css";
 
+const inter = Inter({
+  subsets: ["latin"],
+  display: "swap",
+});
+
 export const metadata: Metadata = {
-  title: "Gymbot AI - Personal Trainer & Workout Coach",
-  description: "AI-powered workout plans and fitness advice powered by Google Gemini",
+  title: "Gymbot — Personal Fitness & Progress Tracker",
+  description:
+    "Track biometrics, body composition, calorie targets, and training progress across devices.",
 };
 
 export default function RootLayout({
@@ -12,8 +19,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body className="antialiased">{children}</body>
+    <html lang="en" className={inter.className}>
+      <body className="antialiased bg-[#09090b] text-zinc-100">{children}</body>
     </html>
   );
 }

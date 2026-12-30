@@ -9,12 +9,11 @@ import {
 } from "../types/fitness";
 import {
   Activity,
-  CheckCircle2,
+  Check,
   Download,
+  MessageSquare,
   Plus,
   Printer,
-  Scale,
-  Sparkles,
   Target,
   Trash2,
   TrendingDown,
@@ -63,15 +62,14 @@ function TrendChart({
 
   if (sorted.length === 0) {
     return (
-      <div className="h-56 flex items-center justify-center text-xs text-slate-500 border border-dashed border-slate-800 rounded-xl">
-        Log your first check-in to unlock your trend chart.
+      <div className="h-56 flex items-center justify-center text-xs text-zinc-500 border border-dashed border-zinc-800 rounded-xl">
+        Log your first check-in to see your trend chart.
       </div>
     );
   }
 
   const values = sorted.map((e) => Number(e[metric]));
-  const allVals =
-    metric === "weightKg" ? [...values, targetWeightKg] : values;
+  const allVals = metric === "weightKg" ? [...values, targetWeightKg] : values;
   const rawMin = Math.min(...allVals);
   const rawMax = Math.max(...allVals);
   const pad = Math.max(0.5, (rawMax - rawMin) * 0.18);
@@ -116,7 +114,13 @@ function TrendChart({
 
   const yTicks = [0, 0.5, 1].map((t) => {
     const val = minVal + t * span;
-    return { y: getY(val), label: metric === "targetCalories" ? Math.round(val).toString() : val.toFixed(1) };
+    return {
+      y: getY(val),
+      label:
+        metric === "targetCalories"
+          ? Math.round(val).toString()
+          : val.toFixed(1),
+    };
   });
 
   const targetY = metric === "weightKg" ? getY(targetWeightKg) : null;
@@ -131,12 +135,11 @@ function TrendChart({
       >
         <defs>
           <linearGradient id="progressAreaGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#14b8a6" stopOpacity="0.35" />
-            <stop offset="100%" stopColor="#14b8a6" stopOpacity="0.02" />
+            <stop offset="0%" stopColor="#10b981" stopOpacity="0.28" />
+            <stop offset="100%" stopColor="#10b981" stopOpacity="0.01" />
           </linearGradient>
         </defs>
 
-        {/* Horizontal gridlines */}
         {yTicks.map((tick, idx) => (
           <g key={idx}>
             <line
@@ -144,14 +147,14 @@ function TrendChart({
               y1={tick.y}
               x2={width - rightPad}
               y2={tick.y}
-              stroke="#1e293b"
+              stroke="#27272a"
               strokeDasharray="4 4"
             />
             <text
               x={leftPad - 8}
               y={tick.y + 4}
               textAnchor="end"
-              fill="#64748b"
+              fill="#71717a"
               fontSize="10"
             >
               {tick.label}
@@ -159,7 +162,6 @@ function TrendChart({
           </g>
         ))}
 
-        {/* Target Weight Line */}
         {targetY !== null && (
           <g>
             <line
@@ -167,9 +169,9 @@ function TrendChart({
               y1={targetY}
               x2={width - rightPad}
               y2={targetY}
-              stroke="#10b981"
-              strokeWidth="1.5"
-              strokeDasharray="6 4"
+              stroke="#34d399"
+              strokeWidth="1.25"
+              strokeDasharray="5 4"
             />
             <text
               x={width - rightPad}
@@ -177,21 +179,20 @@ function TrendChart({
               textAnchor="end"
               fill="#34d399"
               fontSize="10"
-              fontWeight="600"
+              fontWeight="500"
             >
-              Target: {targetWeightKg} kg
+              Goal: {targetWeightKg} kg
             </text>
           </g>
         )}
 
-        {/* Area & Line */}
         {sorted.length > 1 && (
           <>
             <polygon points={areaPoints} fill="url(#progressAreaGrad)" />
             <polyline
               fill="none"
-              stroke="#2dd4bf"
-              strokeWidth="2.5"
+              stroke="#10b981"
+              strokeWidth="2.25"
               strokeLinejoin="round"
               strokeLinecap="round"
               points={points}
@@ -199,7 +200,6 @@ function TrendChart({
           </>
         )}
 
-        {/* Data points */}
         {sorted.map((entry, idx) => {
           const cx = getX(idx);
           const cy = getY(Number(entry[metric]));
@@ -215,10 +215,10 @@ function TrendChart({
               <circle
                 cx={cx}
                 cy={cy}
-                r="4.5"
-                fill="#0f172a"
-                stroke="#2dd4bf"
-                strokeWidth="2.5"
+                r="4"
+                fill="#09090b"
+                stroke="#10b981"
+                strokeWidth="2.25"
               >
                 <title>
                   {`${formatShortDate(entry.recordedAt)}: ${val} ${unitLabel}`}
@@ -229,7 +229,7 @@ function TrendChart({
                   x={cx}
                   y={height - 10}
                   textAnchor="middle"
-                  fill="#94a3b8"
+                  fill="#a1a1aa"
                   fontSize="10"
                 >
                   {formatShortDate(entry.recordedAt)}
@@ -257,7 +257,6 @@ export default function ProgressReport({
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  // Check-in form fields
   const [weightKg, setWeightKg] = useState(String(profile.weightKg));
   const [recordedDate, setRecordedDate] = useState(
     new Date().toISOString().slice(0, 10)
@@ -342,24 +341,21 @@ export default function ProgressReport({
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `${profile.name.toLowerCase().replace(/\s+/g, "_")}_progress_report.csv`;
+    link.download = `${profile.name.toLowerCase().replace(/\s+/g, "_")}_progress.csv`;
     link.click();
     URL.revokeObjectURL(url);
   };
 
   return (
-    <div className="space-y-6 max-w-5xl mx-auto pb-12">
-      {/* Header & Controls */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="space-y-5 max-w-5xl mx-auto pb-10">
+      {/* Header */}
+      <div className="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <span className="text-[11px] font-bold uppercase tracking-wider text-teal-400">
-            🔒 Private Personal Progress Report
-          </span>
-          <h2 className="text-2xl font-extrabold text-white mt-0.5">
-            {profile.name}&apos;s Transformation & Analytics
+          <h2 className="text-xl font-semibold text-white tracking-tight">
+            Progress Report
           </h2>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Visible only to your account • {summary.totalCheckIns} saved check-ins
+          <p className="text-xs text-zinc-400 mt-0.5">
+            Private to {profile.name} · {summary.totalCheckIns} check-ins recorded
           </p>
         </div>
 
@@ -367,56 +363,58 @@ export default function ProgressReport({
           <button
             type="button"
             onClick={() => setShowLogForm(!showLogForm)}
-            className="px-4 py-2.5 bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-teal-900/30 transition cursor-pointer"
+            className="h-9 px-3.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer"
           >
-            <Plus className="w-4 h-4" /> Log Check-In
+            <Plus className="w-3.5 h-3.5" /> Log check-in
           </button>
           <button
             type="button"
             onClick={handleDownloadCsv}
-            className="px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-semibold border border-slate-700 flex items-center gap-1.5 transition cursor-pointer"
+            className="h-9 px-3 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded-xl text-xs font-medium border border-zinc-700 inline-flex items-center gap-1.5 transition cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" /> CSV
           </button>
           <button
             type="button"
             onClick={() => window.print()}
-            className="px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-semibold border border-slate-700 flex items-center gap-1.5 transition cursor-pointer"
+            className="h-9 px-3 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded-xl text-xs font-medium border border-zinc-700 inline-flex items-center gap-1.5 transition cursor-pointer"
           >
-            <Printer className="w-3.5 h-3.5" /> Print / PDF
+            <Printer className="w-3.5 h-3.5" /> Print
           </button>
           <button
             type="button"
             onClick={onAskAIProgress}
-            className="px-3.5 py-2.5 bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 rounded-xl text-xs font-semibold border border-indigo-500/30 flex items-center gap-1.5 transition cursor-pointer"
+            className="h-9 px-3 bg-zinc-950 hover:bg-zinc-800 text-emerald-300 rounded-xl text-xs font-medium border border-zinc-800 inline-flex items-center gap-1.5 transition cursor-pointer"
           >
-            <Sparkles className="w-3.5 h-3.5" /> AI Review
+            <MessageSquare className="w-3.5 h-3.5" /> Coach review
           </button>
         </div>
       </div>
 
-      {/* Expandable Log Check-In Form */}
+      {/* Log Check-In Form */}
       {showLogForm && (
         <form
           onSubmit={handleSubmit}
-          className="bg-slate-900 border border-teal-500/40 rounded-2xl p-6 shadow-xl space-y-4 print:hidden"
+          className="bg-zinc-900/90 border border-emerald-500/40 rounded-2xl p-5 space-y-4 print:hidden"
         >
-          <h3 className="text-sm font-bold text-white flex items-center gap-2">
-            <Scale className="w-4 h-4 text-teal-400" /> Record New Progress Check-In
-          </h3>
+          <h3 className="text-sm font-semibold text-white">Log check-in</h3>
 
           {formError && (
-            <div className="p-3 rounded-xl bg-red-950/70 border border-red-500/40 text-xs text-red-200">
+            <div className="p-3 rounded-xl bg-red-950/60 border border-red-500/30 text-xs text-red-200">
               {formError}
             </div>
           )}
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div>
-              <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-                Weight (kg) *
+              <label
+                htmlFor="checkin-weight"
+                className="block text-xs font-medium text-zinc-300 mb-1"
+              >
+                Weight (kg)
               </label>
               <input
+                id="checkin-weight"
                 type="number"
                 step="0.1"
                 required
@@ -424,105 +422,129 @@ export default function ProgressReport({
                 max={350}
                 value={weightKg}
                 onChange={(e) => setWeightKg(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white"
+                className="w-full h-9 bg-zinc-950 border border-zinc-800 rounded-xl px-3 text-sm text-white tabular-nums"
               />
             </div>
 
             <div>
-              <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-                Check-In Date
+              <label
+                htmlFor="checkin-date"
+                className="block text-xs font-medium text-zinc-300 mb-1"
+              >
+                Date
               </label>
               <input
+                id="checkin-date"
                 type="date"
                 required
                 max={new Date().toISOString().slice(0, 10)}
                 value={recordedDate}
                 onChange={(e) => setRecordedDate(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white [color-scheme:dark]"
+                className="w-full h-9 bg-zinc-950 border border-zinc-800 rounded-xl px-3 text-sm text-white [color-scheme:dark]"
               />
             </div>
 
             <div>
-              <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-                Calories Logged (opt.)
+              <label
+                htmlFor="checkin-calories"
+                className="block text-xs font-medium text-zinc-300 mb-1"
+              >
+                Calories (optional)
               </label>
               <input
+                id="checkin-calories"
                 type="number"
                 min={300}
                 max={12000}
-                placeholder={`Target: ${stats.targetCalories}`}
+                placeholder={`${stats.targetCalories}`}
                 value={caloriesLogged}
                 onChange={(e) => setCaloriesLogged(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white"
+                className="w-full h-9 bg-zinc-950 border border-zinc-800 rounded-xl px-3 text-sm text-white tabular-nums"
               />
             </div>
 
-            <div className="flex items-end pb-1.5">
-              <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer select-none">
+            <div className="flex items-end pb-2">
+              <label className="flex items-center gap-2 text-xs text-zinc-200 cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={workoutDone}
                   onChange={(e) => setWorkoutDone(e.target.checked)}
-                  className="w-4 h-4 accent-teal-500 rounded"
+                  className="w-4 h-4 accent-emerald-500 rounded"
                 />
-                Workout Completed
+                Workout completed
               </label>
             </div>
           </div>
 
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+              <label
+                htmlFor="checkin-waist"
+                className="block text-[11px] font-medium text-zinc-400 mb-1"
+              >
                 Waist cm (opt.)
               </label>
               <input
+                id="checkin-waist"
                 type="number"
                 step="0.1"
                 value={waistCm}
                 onChange={(e) => setWaistCm(e.target.value)}
-                placeholder="e.g. 82"
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+                placeholder="82"
+                className="w-full h-9 bg-zinc-950 border border-zinc-800 rounded-xl px-3 text-xs text-white tabular-nums"
               />
             </div>
             <div>
-              <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+              <label
+                htmlFor="checkin-neck"
+                className="block text-[11px] font-medium text-zinc-400 mb-1"
+              >
                 Neck cm (opt.)
               </label>
               <input
+                id="checkin-neck"
                 type="number"
                 step="0.1"
                 value={neckCm}
                 onChange={(e) => setNeckCm(e.target.value)}
-                placeholder="e.g. 38"
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+                placeholder="38"
+                className="w-full h-9 bg-zinc-950 border border-zinc-800 rounded-xl px-3 text-xs text-white tabular-nums"
               />
             </div>
             <div>
-              <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+              <label
+                htmlFor="checkin-hip"
+                className="block text-[11px] font-medium text-zinc-400 mb-1"
+              >
                 Hip cm (opt.)
               </label>
               <input
+                id="checkin-hip"
                 type="number"
                 step="0.1"
                 value={hipCm}
                 onChange={(e) => setHipCm(e.target.value)}
-                placeholder="e.g. 95"
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+                placeholder="95"
+                className="w-full h-9 bg-zinc-950 border border-zinc-800 rounded-xl px-3 text-xs text-white tabular-nums"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-              Progress Notes (energy, strength PRs, diet adherence)
+            <label
+              htmlFor="checkin-notes"
+              className="block text-xs font-medium text-zinc-300 mb-1"
+            >
+              Notes
             </label>
             <input
+              id="checkin-notes"
               type="text"
               maxLength={500}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="e.g. Hit bench press PR, stayed within calorie target..."
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+              placeholder="Sleep, energy, training notes..."
+              className="w-full h-9 bg-zinc-950 border border-zinc-800 rounded-xl px-3 text-xs text-white"
             />
           </div>
 
@@ -530,37 +552,33 @@ export default function ProgressReport({
             <button
               type="button"
               onClick={() => setShowLogForm(false)}
-              className="px-4 py-2 text-xs text-slate-400 hover:text-white cursor-pointer"
+              className="h-9 px-4 text-xs text-zinc-400 hover:text-white cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="px-5 py-2 bg-teal-600 hover:bg-teal-500 disabled:opacity-50 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-4 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-xl text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <CheckCircle2 className="w-4 h-4" />
-              {submitting ? "Saving..." : "Save Check-In"}
+              <Check className="w-3.5 h-3.5" />
+              {submitting ? "Saving..." : "Save check-in"}
             </button>
           </div>
         </form>
       )}
 
       {/* Summary KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-          <span className="text-[11px] font-semibold text-slate-400 uppercase">
-            Weight Journey
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 tabular-nums">
+        <div className="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-5">
+          <span className="text-xs font-medium text-zinc-400">
+            Current weight
           </span>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-extrabold text-white">
+            <span className="text-2xl font-semibold text-white">
               {summary.currentWeightKg} kg
             </span>
-            <span
-              className={`text-xs font-bold flex items-center gap-0.5 ${
-                summary.weightDeltaKg <= 0 ? "text-emerald-400" : "text-teal-400"
-              }`}
-            >
+            <span className="text-xs font-medium text-emerald-400 inline-flex items-center gap-0.5">
               {summary.weightDeltaKg > 0 ? (
                 <TrendingUp className="w-3.5 h-3.5" />
               ) : (
@@ -570,96 +588,88 @@ export default function ProgressReport({
               {summary.weightDeltaKg} kg
             </span>
           </div>
-          <p className="text-[11px] text-slate-400 mt-1">
-            Started at {summary.startWeightKg} kg → Target {summary.targetWeightKg} kg
+          <p className="text-[11px] text-zinc-400 mt-1">
+            Start {summary.startWeightKg} kg → Target {summary.targetWeightKg} kg
           </p>
         </div>
 
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold text-slate-400 uppercase">
-              Goal Progress
-            </span>
+        <div className="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-5">
+          <div className="flex items-center justify-between text-zinc-400">
+            <span className="text-xs font-medium">Goal progress</span>
             <Target className="w-4 h-4 text-emerald-400" />
           </div>
-          <div className="mt-2 text-2xl font-extrabold text-white">
+          <div className="mt-2 text-2xl font-semibold text-white">
             {summary.goalCompletionPct}%
           </div>
-          <div className="w-full h-2 bg-slate-950 rounded-full overflow-hidden mt-2 border border-slate-800">
+          <div className="w-full h-1.5 bg-zinc-950 rounded-full overflow-hidden mt-2.5 border border-zinc-800">
             <div
               style={{ width: `${summary.goalCompletionPct}%` }}
-              className="h-full bg-gradient-to-r from-teal-500 to-emerald-400"
+              className="h-full bg-emerald-500"
             />
           </div>
-          <p className="text-[11px] text-slate-400 mt-1.5">
-            {Math.abs(summary.remainingToGoalKg)} kg remaining to target
+          <p className="text-[11px] text-zinc-400 mt-1.5">
+            {Math.abs(summary.remainingToGoalKg)} kg remaining
           </p>
         </div>
 
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-          <span className="text-[11px] font-semibold text-slate-400 uppercase">
-            Body Fat % Change
-          </span>
+        <div className="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-5">
+          <span className="text-xs font-medium text-zinc-400">Body fat</span>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-extrabold text-white">
+            <span className="text-2xl font-semibold text-white">
               {stats.bodyFatPct}%
             </span>
-            <span className="text-xs font-bold text-teal-400">
+            <span className="text-xs font-medium text-zinc-300">
               ({summary.bodyFatDelta >= 0 ? "+" : ""}
               {summary.bodyFatDelta}%)
             </span>
           </div>
-          <p className="text-[11px] text-slate-400 mt-1">
-            Lean mass: {stats.leanBodyMassKg} kg • BMI Δ {summary.bmiDelta >= 0 ? "+" : ""}
+          <p className="text-[11px] text-zinc-400 mt-1">
+            Lean {stats.leanBodyMassKg} kg · BMI {summary.bmiDelta >= 0 ? "+" : ""}
             {summary.bmiDelta}
           </p>
         </div>
 
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold text-slate-400 uppercase">
-              Consistency
-            </span>
-            <Activity className="w-4 h-4 text-teal-400" />
+        <div className="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-5">
+          <div className="flex items-center justify-between text-zinc-400">
+            <span className="text-xs font-medium">Workouts logged</span>
+            <Activity className="w-4 h-4 text-emerald-400" />
           </div>
-          <div className="mt-2 text-2xl font-extrabold text-white">
+          <div className="mt-2 text-2xl font-semibold text-white">
             {summary.workoutsCompleted}{" "}
-            <span className="text-xs font-normal text-slate-400">
-              / {summary.totalCheckIns} check-ins
+            <span className="text-xs font-normal text-zinc-400">
+              / {summary.totalCheckIns} entries
             </span>
           </div>
-          <p className="text-[11px] text-slate-400 mt-1">
-            Workouts logged across tracked sessions
+          <p className="text-[11px] text-zinc-400 mt-1">
+            Across saved check-ins
           </p>
         </div>
       </div>
 
-      {/* Interactive Trend Chart */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-lg">
+      {/* Trend Chart */}
+      <div className="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
           <div>
-            <h3 className="text-sm font-bold text-white uppercase tracking-wider">
-              📈 Longitudinal Trend
-            </h3>
-            <p className="text-xs text-slate-400">
-              Visualizing your personal metrics over time
+            <h3 className="text-sm font-semibold text-white">Trend</h3>
+            <p className="text-xs text-zinc-400">
+              Recorded changes over time
             </p>
           </div>
-          <div className="flex flex-wrap gap-1.5 print:hidden">
+          <div className="flex flex-wrap gap-1 bg-zinc-950 p-1 rounded-xl border border-zinc-800 print:hidden">
             {[
-              { id: "weightKg", label: "Weight (kg)" },
-              { id: "bodyFatPct", label: "Body Fat %" },
+              { id: "weightKg", label: "Weight" },
+              { id: "bodyFatPct", label: "Body fat" },
               { id: "bmi", label: "BMI" },
-              { id: "targetCalories", label: "Target kcal" },
+              { id: "targetCalories", label: "Calories" },
             ].map((tab) => (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => setChartMetric(tab.id as ChartMetric)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                className={`px-3 py-1 rounded-lg text-xs font-medium transition cursor-pointer ${
                   chartMetric === tab.id
-                    ? "bg-teal-600 text-white"
-                    : "bg-slate-950 text-slate-400 hover:text-white border border-slate-800"
+                    ? "bg-zinc-800 text-white"
+                    : "text-zinc-400 hover:text-zinc-200"
                 }`}
               >
                 {tab.label}
@@ -676,50 +686,50 @@ export default function ProgressReport({
       </div>
 
       {/* Check-In History Table */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-lg overflow-hidden">
-        <h3 className="text-sm font-bold text-white uppercase tracking-wider mb-4">
-          🗓️ Check-In History Log
+      <div className="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-5 overflow-hidden">
+        <h3 className="text-sm font-semibold text-white mb-4">
+          Check-in history
         </h3>
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
+          <table className="w-full text-left border-collapse text-xs tabular-nums">
             <thead>
-              <tr className="border-b border-slate-800 text-slate-400">
+              <tr className="border-b border-zinc-800 text-zinc-400 font-medium">
                 <th className="py-2.5 pr-4">Date</th>
                 <th className="py-2.5 pr-4">Weight</th>
                 <th className="py-2.5 pr-4">BMI</th>
-                <th className="py-2.5 pr-4">Body Fat</th>
-                <th className="py-2.5 pr-4">Target kcal</th>
+                <th className="py-2.5 pr-4">Body fat</th>
+                <th className="py-2.5 pr-4">Target</th>
                 <th className="py-2.5 pr-4">Workout</th>
                 <th className="py-2.5 pr-4">Notes</th>
-                <th className="py-2.5 text-right print:hidden">Action</th>
+                <th className="py-2.5 text-right print:hidden"></th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/70">
+            <tbody className="divide-y divide-zinc-800/70">
               {entries.map((entry) => (
-                <tr key={entry.id} className="hover:bg-slate-950/50">
-                  <td className="py-3 pr-4 text-slate-200 whitespace-nowrap font-medium">
+                <tr key={entry.id} className="hover:bg-zinc-950/50">
+                  <td className="py-3 pr-4 text-zinc-200 whitespace-nowrap font-medium">
                     {formatShortDate(entry.recordedAt)}
                   </td>
-                  <td className="py-3 pr-4 text-white font-bold">
+                  <td className="py-3 pr-4 text-white font-semibold">
                     {entry.weightKg} kg
                   </td>
-                  <td className="py-3 pr-4 text-slate-300">{entry.bmi}</td>
-                  <td className="py-3 pr-4 text-teal-300">
+                  <td className="py-3 pr-4 text-zinc-300">{entry.bmi}</td>
+                  <td className="py-3 pr-4 text-emerald-300">
                     {entry.bodyFatPct}%
                   </td>
-                  <td className="py-3 pr-4 text-slate-300">
+                  <td className="py-3 pr-4 text-zinc-300">
                     {entry.targetCalories} kcal
                   </td>
                   <td className="py-3 pr-4">
                     {entry.workoutDone ? (
-                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-semibold">
-                        Done
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/25 text-[10px] font-medium">
+                        Completed
                       </span>
                     ) : (
-                      <span className="text-slate-500">—</span>
+                      <span className="text-zinc-500">Rest</span>
                     )}
                   </td>
-                  <td className="py-3 pr-4 text-slate-400 max-w-xs truncate">
+                  <td className="py-3 pr-4 text-zinc-400 max-w-xs truncate">
                     {entry.notes || "—"}
                   </td>
                   <td className="py-3 text-right print:hidden">
@@ -728,7 +738,7 @@ export default function ProgressReport({
                         type="button"
                         onClick={() => onDeleteEntry(entry.id)}
                         title="Delete entry"
-                        className="p-1.5 text-slate-500 hover:text-red-400 rounded-lg hover:bg-red-950/40 transition cursor-pointer"
+                        className="p-1.5 text-zinc-500 hover:text-red-400 rounded-lg hover:bg-red-950/40 transition cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>

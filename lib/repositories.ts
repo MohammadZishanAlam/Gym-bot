@@ -200,7 +200,7 @@ export async function createUserAccountWithBaseline(
       )
     `;
 
-    const welcomeMsg = `👋 Welcome to Gymbot AI, **${input.name}**! Your private fitness account is set up.\n\nBased on your starting stats (**${input.weightKg} kg**, **${input.heightCm} cm**, BMI **${stats.bmi}**), your daily target is **${stats.targetCalories} kcal** with **${stats.macros.proteinGrams}g protein**.\n\nAsk me for a custom workout plan, meal prep ideas, or review your Progress Report anytime!`;
+    const welcomeMsg = `Welcome, ${input.name}. Your profile is saved (${input.weightKg} kg, ${input.heightCm} cm, BMI ${stats.bmi}).\n\nYour current daily target is ${stats.targetCalories} kcal with ${stats.macros.proteinGrams}g protein. Ask anytime for a training split, meal plan, or check-in review.`;
 
     await sql`
       INSERT INTO chat_messages (user_id, role, content)

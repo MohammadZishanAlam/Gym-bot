@@ -8,6 +8,8 @@
 [![Vercel](https://img.shields.io/badge/Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://vercel.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg?style=for-the-badge)](https://opensource.org/licenses/MIT)
 
+> **Live App:** [gym-bot-beta-livid.vercel.app](https://gym-bot-beta-livid.vercel.app)
+
 > **100% free, cross-device AI fitness coach and personal progress tracker built with Next.js 15, Neon Serverless PostgreSQL, and Google Gemini API.**
 
 ---

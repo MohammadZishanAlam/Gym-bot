@@ -7,19 +7,19 @@ import FitnessDashboard from "../components/FitnessDashboard";
 import ProgressReport from "../components/ProgressReport";
 import EditProfileModal, { EditProfileInput } from "../components/EditProfileModal";
 import {
-  Dumbbell,
-  Send,
-  Bot,
-  User,
   Activity,
-  LayoutDashboard,
-  MessageSquare,
-  Settings,
+  Bot,
+  Dumbbell,
   Edit3,
+  LayoutDashboard,
+  LogOut,
+  MessageSquare,
+  Phone,
+  Send,
+  Settings,
   Trash2,
   TrendingUp,
-  LogOut,
-  Phone,
+  User,
 } from "lucide-react";
 
 type ActiveTab = "dashboard" | "report" | "chat" | "settings";
@@ -34,7 +34,6 @@ export default function Home() {
   const [chatLoading, setChatLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  // Check active server httpOnly session on load
   useEffect(() => {
     let active = true;
     fetch("/api/me")
@@ -101,7 +100,7 @@ export default function Home() {
     await handleLogCheckIn({
       weightKg: newWeightKg,
       workoutDone: false,
-      notes: "Quick dashboard weight update",
+      notes: "Quick weight update",
     });
   };
 
@@ -160,7 +159,7 @@ export default function Home() {
                   ...optimisticMessages,
                   {
                     role: "assistant",
-                    content: `⚠️ ${data.error || "Failed to communicate with AI."}`,
+                    content: data.error || "Unable to reach the coach service.",
                   },
                 ],
               }
@@ -176,9 +175,8 @@ export default function Home() {
                 ...optimisticMessages,
                 {
                   role: "assistant",
-                  content: `⚠️ Network error: ${
-                    err instanceof Error ? err.message : "Check connection."
-                  }`,
+                  content:
+                    err instanceof Error ? err.message : "Network error.",
                 },
               ],
             }
@@ -199,13 +197,13 @@ export default function Home() {
     const { progressSummary: s, profile, stats } = session;
     setActiveTab("chat");
     sendMessage(
-      `Review my progress report: I started at ${s.startWeightKg} kg and am currently at ${s.currentWeightKg} kg (change: ${
+      `Review my progress: started at ${s.startWeightKg} kg, currently ${s.currentWeightKg} kg (${
         s.weightDeltaKg >= 0 ? "+" : ""
       }${s.weightDeltaKg} kg across ${s.totalCheckIns} check-ins, ${
         s.workoutsCompleted
-      } workouts logged). My target weight is ${profile.targetWeightKg} kg and current BMI is ${
+      } workouts logged). Target weight is ${profile.targetWeightKg} kg; current BMI ${
         stats.bmi
-      }, Body Fat is ${stats.bodyFatPct}%. How am I doing and what should I adjust next?`
+      }, body fat ${stats.bodyFatPct}%. What should I adjust next?`
     );
   };
 
@@ -218,7 +216,7 @@ export default function Home() {
         chatMessages: [
           {
             role: "assistant",
-            content: `👋 Chat cleared, ${session.profile.name}. Your biometrics and progress report are still saved — ask me anything!`,
+            content: `Conversation cleared, ${session.profile.name}. Your saved metrics and progress logs are unchanged.`,
           },
         ],
       });
@@ -233,8 +231,8 @@ export default function Home() {
 
   if (isCheckingAuth) {
     return (
-      <div className="h-screen bg-slate-950 flex items-center justify-center text-teal-400 font-medium text-sm">
-        <Activity className="w-5 h-5 animate-spin mr-2" /> Checking secure session...
+      <div className="h-screen bg-[#09090b] flex items-center justify-center text-zinc-400 text-sm">
+        <Activity className="w-4 h-4 animate-spin mr-2 text-emerald-400" /> Loading session...
       </div>
     );
   }
@@ -247,97 +245,64 @@ export default function Home() {
     session;
 
   return (
-    <div className="flex flex-col h-screen bg-slate-950 text-slate-100 font-sans selection:bg-teal-500 selection:text-white">
-      {/* Top App Bar */}
-      <header className="flex items-center justify-between px-4 sm:px-6 py-3.5 border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-30 print:hidden">
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 bg-gradient-to-br from-teal-500 to-emerald-600 text-white rounded-xl shadow-lg shadow-teal-500/20 flex-shrink-0">
-            <Dumbbell className="w-5 h-5" />
+    <div className="flex flex-col h-screen bg-[#09090b] text-zinc-100">
+      {/* Top Bar */}
+      <header className="h-14 flex items-center justify-between px-4 sm:px-6 border-b border-zinc-800 bg-zinc-950/90 backdrop-blur sticky top-0 z-30 print:hidden">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center text-emerald-400 flex-shrink-0">
+            <Dumbbell className="w-4 h-4" />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="font-extrabold text-base sm:text-lg text-white tracking-wide">
-                Gymbot AI
-              </h1>
-              <span className="text-[10px] bg-teal-500/20 text-teal-300 font-mono px-2 py-0.5 rounded-full border border-teal-500/30">
-                PRIVATE
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-400 hidden sm:block">
-              Cross-Device Fitness & Progress Tracker
-            </p>
-          </div>
+          <span className="font-semibold text-sm sm:text-base text-white tracking-tight">
+            Gymbot
+          </span>
         </div>
 
         {/* Navigation Tabs */}
-        <div className="flex items-center bg-slate-950/80 p-1 rounded-xl border border-slate-800">
-          <button
-            onClick={() => setActiveTab("dashboard")}
-            className={`flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-              activeTab === "dashboard"
-                ? "bg-teal-600 text-white shadow-sm"
-                : "text-slate-400 hover:text-white"
-            }`}
-          >
-            <LayoutDashboard className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Dashboard</span>
-          </button>
+        <nav className="flex items-center bg-zinc-900 p-1 rounded-xl border border-zinc-800">
+          {[
+            { id: "dashboard", label: "Overview", icon: LayoutDashboard },
+            { id: "report", label: "Progress", icon: TrendingUp },
+            { id: "chat", label: "Coach", icon: MessageSquare },
+            { id: "settings", label: "Account", icon: Settings },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id as ActiveTab)}
+                className={`flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
+                  active
+                    ? "bg-zinc-800 text-white shadow-sm"
+                    : "text-zinc-400 hover:text-zinc-200"
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{tab.label}</span>
+              </button>
+            );
+          })}
+        </nav>
 
-          <button
-            onClick={() => setActiveTab("report")}
-            className={`flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-              activeTab === "report"
-                ? "bg-teal-600 text-white shadow-sm"
-                : "text-slate-400 hover:text-white"
-            }`}
-          >
-            <TrendingUp className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Progress Report</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab("chat")}
-            className={`flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-              activeTab === "chat"
-                ? "bg-teal-600 text-white shadow-sm"
-                : "text-slate-400 hover:text-white"
-            }`}
-          >
-            <MessageSquare className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">AI Coach</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab("settings")}
-            className={`flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-              activeTab === "settings"
-                ? "bg-teal-600 text-white shadow-sm"
-                : "text-slate-400 hover:text-white"
-            }`}
-          >
-            <Settings className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Account</span>
-          </button>
-        </div>
-
-        {/* User Chip + Sign Out */}
+        {/* User Pill & Sign Out */}
         <div className="flex items-center gap-2">
           <button
             onClick={() => setIsEditModalOpen(true)}
-            className="hidden md:flex items-center gap-2 pl-2 pr-3 py-1 bg-slate-800/80 hover:bg-slate-800 rounded-full border border-slate-700/80 transition text-xs cursor-pointer"
+            className="hidden md:flex items-center gap-2 pl-1.5 pr-3 py-1 bg-zinc-900 hover:bg-zinc-800 rounded-full border border-zinc-800 transition text-xs cursor-pointer"
           >
-            <div className="w-5 h-5 rounded-full bg-teal-600 flex items-center justify-center text-white text-[10px] font-bold">
+            <div className="w-5 h-5 rounded-full bg-emerald-600 flex items-center justify-center text-white text-[10px] font-semibold">
               {profile.name.charAt(0).toUpperCase()}
             </div>
-            <span className="text-slate-200 font-medium">{profile.name}</span>
-            <span className="text-teal-400 text-[11px] font-mono">
-              ({profile.weightKg}kg)
+            <span className="text-zinc-200 font-medium">{profile.name}</span>
+            <span className="text-zinc-400 text-[11px] tabular-nums">
+              {profile.weightKg} kg
             </span>
           </button>
           <button
             onClick={handleLogout}
-            title="Sign Out"
-            className="p-2 bg-slate-800/80 hover:bg-red-950/70 text-slate-300 hover:text-red-300 rounded-xl border border-slate-700 hover:border-red-500/40 transition cursor-pointer"
+            title="Sign out"
+            aria-label="Sign out"
+            className="p-2 bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-red-300 rounded-xl border border-zinc-800 transition cursor-pointer"
           >
             <LogOut className="w-4 h-4" />
           </button>
@@ -375,22 +340,22 @@ export default function Home() {
 
         {activeTab === "chat" && (
           <div className="flex flex-col h-full">
-            <div className="bg-slate-900/60 border-b border-slate-800/80 px-6 py-2 flex items-center justify-between text-[11px] text-slate-400">
+            <div className="bg-zinc-950 border-b border-zinc-800 px-4 sm:px-6 py-2 flex items-center justify-between text-[11px] text-zinc-400 tabular-nums">
               <div className="flex items-center gap-2 overflow-x-auto">
-                <span className="text-teal-400 font-bold">🎯 Live Context:</span>
+                <span className="text-emerald-400 font-medium">Context:</span>
                 <span>{profile.name}</span>
-                <span>•</span>
-                <span>{profile.weightKg}kg</span>
-                <span>•</span>
-                <span>BF: {stats.bodyFatPct}%</span>
-                <span>•</span>
-                <span>Target: {stats.targetCalories} kcal</span>
-                <span>•</span>
-                <span>Protein: {stats.macros.proteinGrams}g</span>
+                <span>·</span>
+                <span>{profile.weightKg} kg</span>
+                <span>·</span>
+                <span>Body fat {stats.bodyFatPct}%</span>
+                <span>·</span>
+                <span>Target {stats.targetCalories} kcal</span>
+                <span>·</span>
+                <span>Protein {stats.macros.proteinGrams} g</span>
               </div>
               <button
                 onClick={handleClearChat}
-                className="text-slate-400 hover:text-red-300 font-semibold flex items-center gap-1 flex-shrink-0 cursor-pointer"
+                className="text-zinc-400 hover:text-red-300 font-medium inline-flex items-center gap-1 flex-shrink-0 cursor-pointer"
               >
                 <Trash2 className="w-3 h-3" /> Clear
               </button>
@@ -405,42 +370,40 @@ export default function Home() {
                   }`}
                 >
                   {m.role === "assistant" && (
-                    <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-teal-600 to-emerald-500 flex items-center justify-center flex-shrink-0 text-white shadow-md">
-                      <Bot className="w-4 h-4" />
+                    <div className="w-7 h-7 rounded-full bg-zinc-800 border border-zinc-700 flex items-center justify-center flex-shrink-0 text-emerald-400">
+                      <Bot className="w-3.5 h-3.5" />
                     </div>
                   )}
                   <div
-                    className={`px-4 py-3 rounded-2xl max-w-[85%] text-sm whitespace-pre-wrap leading-relaxed shadow-sm ${
+                    className={`px-4 py-3 rounded-2xl max-w-[85%] text-sm whitespace-pre-wrap leading-relaxed ${
                       m.role === "user"
-                        ? "bg-teal-600 text-white rounded-br-none"
-                        : "bg-slate-900 border border-slate-800/80 text-slate-200 rounded-bl-none"
+                        ? "bg-emerald-600 text-white rounded-br-sm"
+                        : "bg-zinc-900 border border-zinc-800 text-zinc-200 rounded-bl-sm"
                     }`}
                   >
                     {m.content}
                   </div>
                   {m.role === "user" && (
-                    <div className="w-8 h-8 rounded-full bg-slate-700 flex items-center justify-center flex-shrink-0 text-slate-200 shadow-md">
-                      <User className="w-4 h-4" />
+                    <div className="w-7 h-7 rounded-full bg-zinc-800 border border-zinc-700 flex items-center justify-center flex-shrink-0 text-zinc-300">
+                      <User className="w-3.5 h-3.5" />
                     </div>
                   )}
                 </div>
               ))}
 
               {chatLoading && (
-                <div className="flex gap-3 items-center text-slate-400 text-sm">
-                  <div className="w-8 h-8 rounded-full bg-teal-600/30 border border-teal-500/40 flex items-center justify-center text-teal-400 animate-pulse">
-                    <Activity className="w-4 h-4 animate-spin" />
+                <div className="flex gap-3 items-center text-zinc-400 text-xs">
+                  <div className="w-7 h-7 rounded-full bg-zinc-900 border border-zinc-800 flex items-center justify-center text-emerald-400">
+                    <Activity className="w-3.5 h-3.5 animate-spin" />
                   </div>
-                  <span className="text-xs text-teal-300 font-medium">
-                    Gymbot is analyzing your metrics and crafting advice...
-                  </span>
+                  <span>Thinking...</span>
                 </div>
               )}
 
               <div ref={messagesEndRef} />
             </main>
 
-            <footer className="p-4 border-t border-slate-800/80 bg-slate-900/60 backdrop-blur">
+            <footer className="p-4 border-t border-zinc-800 bg-zinc-950">
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -449,16 +412,18 @@ export default function Home() {
                 className="max-w-3xl mx-auto flex gap-2"
               >
                 <input
+                  aria-label="Message Gymbot coach"
                   type="text"
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
-                  placeholder={`Ask Gymbot for custom workouts, recipes (${stats.targetCalories} kcal), progress tips...`}
-                  className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-teal-500 transition shadow-inner"
+                  placeholder={`Ask about workouts, meals (${stats.targetCalories} kcal), or progress...`}
+                  className="flex-1 h-10 bg-zinc-900 border border-zinc-800 rounded-xl px-4 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-emerald-500 transition"
                 />
                 <button
                   type="submit"
                   disabled={chatLoading || !input.trim()}
-                  className="px-5 py-3 bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 disabled:opacity-40 text-white font-medium rounded-xl text-sm flex items-center gap-2 transition shadow-lg shadow-teal-900/30 cursor-pointer"
+                  aria-label="Send message"
+                  className="h-10 px-4 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-medium rounded-xl text-sm flex items-center gap-2 transition cursor-pointer"
                 >
                   <Send className="w-4 h-4" />
                 </button>
@@ -469,93 +434,93 @@ export default function Home() {
 
         {activeTab === "settings" && (
           <div className="h-full overflow-y-auto p-4 sm:p-6 max-w-2xl mx-auto space-y-6">
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
-              <h2 className="text-lg font-bold text-white mb-1 flex items-center gap-2">
-                <Settings className="w-5 h-5 text-teal-400" /> Account & Personal Data
+            <div className="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-6">
+              <h2 className="text-base font-semibold text-white">
+                Account & Profile
               </h2>
-              <p className="text-xs text-slate-400">
-                Your profile and progress history are stored in the cloud and accessible only when signed into your account.
+              <p className="text-xs text-zinc-400 mt-0.5">
+                Your profile and check-in history sync across any device you sign into.
               </p>
 
-              <div className="mt-6 space-y-4">
-                <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 flex items-center justify-between gap-4">
+              <div className="mt-5 space-y-4">
+                <div className="bg-zinc-950 p-4 rounded-xl border border-zinc-800 flex items-center justify-between gap-4">
                   <div>
-                    <h4 className="text-sm font-semibold text-white">
+                    <h4 className="text-sm font-medium text-white">
                       {profile.name}
                     </h4>
-                    <p className="text-xs text-slate-400 mt-0.5 flex items-center gap-1.5">
-                      <Phone className="w-3 h-3 text-teal-400" />{" "}
+                    <p className="text-xs text-zinc-400 mt-0.5 flex items-center gap-1.5">
+                      <Phone className="w-3 h-3 text-emerald-400" />{" "}
                       {profile.phoneNumber}
                       {profile.username && (
-                        <span className="text-teal-300 font-mono">
-                          • @{profile.username}
+                        <span className="text-zinc-300 font-mono">
+                          · @{profile.username}
                         </span>
                       )}
                     </p>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      {profile.gender} • {profile.age} yrs (DOB: {profile.dateOfBirth}) • {profile.heightCm} cm • {profile.weightKg} kg
+                    <p className="text-xs text-zinc-500 mt-0.5 tabular-nums">
+                      {profile.gender === "male" ? "Male" : "Female"} · {profile.age} yrs (DOB {profile.dateOfBirth}) · {profile.heightCm} cm · {profile.weightKg} kg
                     </p>
                   </div>
                   <button
                     onClick={() => setIsEditModalOpen(true)}
-                    className="px-3.5 py-2 bg-teal-600 hover:bg-teal-500 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer flex-shrink-0"
+                    className="h-9 px-3.5 bg-zinc-800 hover:bg-zinc-700 text-white rounded-xl text-xs font-medium border border-zinc-700 transition inline-flex items-center gap-1.5 cursor-pointer flex-shrink-0"
                   >
-                    <Edit3 className="w-3.5 h-3.5" /> Update Info
+                    <Edit3 className="w-3.5 h-3.5" /> Edit
                   </button>
                 </div>
 
-                <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2 text-xs">
-                  <span className="font-semibold text-slate-300 block">
-                    📊 Current Biometrics:
+                <div className="bg-zinc-950 p-4 rounded-xl border border-zinc-800 space-y-2 text-xs tabular-nums">
+                  <span className="font-medium text-zinc-300 block">
+                    Current snapshot
                   </span>
-                  <div className="grid grid-cols-2 gap-2 text-slate-400">
+                  <div className="grid grid-cols-2 gap-2 text-zinc-400">
                     <div>
                       BMI:{" "}
-                      <strong className="text-white">
+                      <span className="text-white font-medium">
                         {stats.bmi} ({stats.bmiCategory})
-                      </strong>
+                      </span>
                     </div>
                     <div>
-                      Body Fat:{" "}
-                      <strong className="text-white">
+                      Body fat:{" "}
+                      <span className="text-white font-medium">
                         {stats.bodyFatPct}% ({stats.bodyFatMethod})
-                      </strong>
+                      </span>
                     </div>
                     <div>
-                      BMR: <strong className="text-white">{stats.bmr} kcal</strong>
+                      BMR: <span className="text-white font-medium">{stats.bmr} kcal</span>
                     </div>
                     <div>
-                      TDEE: <strong className="text-white">{stats.tdee} kcal</strong>
+                      TDEE: <span className="text-white font-medium">{stats.tdee} kcal</span>
                     </div>
                     <div>
                       Target:{" "}
-                      <strong className="text-white">
+                      <span className="text-white font-medium">
                         {stats.targetCalories} kcal
-                      </strong>
+                      </span>
                     </div>
                     <div>
-                      Check-Ins:{" "}
-                      <strong className="text-white">
+                      Check-ins:{" "}
+                      <span className="text-white font-medium">
                         {progressSummary.totalCheckIns} saved
-                      </strong>
+                      </span>
                     </div>
                   </div>
                 </div>
 
-                <div className="pt-4 border-t border-slate-800 flex items-center justify-between">
+                <div className="pt-4 border-t border-zinc-800 flex items-center justify-between">
                   <div>
-                    <span className="text-xs font-semibold text-slate-200 block">
-                      Sign Out of This Device
+                    <span className="text-xs font-medium text-zinc-200 block">
+                      Sign out
                     </span>
-                    <span className="text-[11px] text-slate-500">
-                      Clears your active session cookie on this browser. Your saved progress stays safe in the cloud.
+                    <span className="text-[11px] text-zinc-500">
+                      Ends your session on this browser; cloud data stays saved.
                     </span>
                   </div>
                   <button
                     onClick={handleLogout}
-                    className="px-4 py-2 bg-red-950 hover:bg-red-900 border border-red-800 text-red-300 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                    className="h-9 px-3.5 bg-red-950/70 hover:bg-red-900/80 border border-red-800/70 text-red-200 rounded-xl text-xs font-medium transition inline-flex items-center gap-1.5 cursor-pointer"
                   >
-                    <LogOut className="w-3.5 h-3.5" /> Sign Out
+                    <LogOut className="w-3.5 h-3.5" /> Sign out
                   </button>
                 </div>
               </div>
