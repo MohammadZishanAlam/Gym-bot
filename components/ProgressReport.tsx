@@ -320,9 +320,15 @@ export default function ProgressReport({
     setFormError(null);
     setSubmitting(true);
     try {
+      const todayIsoDate = new Date().toISOString().slice(0, 10);
+      const recordedAt =
+        recordedDate === todayIsoDate
+          ? new Date().toISOString()
+          : new Date(`${recordedDate}T12:00:00Z`).toISOString();
+
       await onLogCheckIn({
         weightKg: Number(weightKg),
-        recordedAt: new Date(`${recordedDate}T12:00:00Z`).toISOString(),
+        recordedAt,
         waistCm: waistCm ? Number(waistCm) : null,
         neckCm: neckCm ? Number(neckCm) : null,
         hipCm: hipCm ? Number(hipCm) : null,

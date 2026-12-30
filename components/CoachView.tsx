@@ -153,7 +153,7 @@ export default function CoachView({
       {/* Fixed Bottom Area: 3 Suggested Chips + Input */}
       <div className="flex-shrink-0 pt-2 pb-20 md:pb-4 border-t border-zinc-800 bg-[#09090b] space-y-2">
         <div
-          className="flex gap-2 overflow-x-auto pb-1"
+          className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
           aria-label="Suggested questions"
         >
           {suggestedQuestions.map((q) => (

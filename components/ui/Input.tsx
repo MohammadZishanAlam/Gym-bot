@@ -58,7 +58,7 @@ export function Select({
       <div className="relative">
         <select
           id={id}
-          className={`${CONTROL_BASE} appearance-none pr-8 cursor-pointer ${className}`}
+          className={`${CONTROL_BASE} appearance-none [-webkit-appearance:none] [-moz-appearance:none] bg-none pr-8 cursor-pointer ${className}`}
           {...props}
         >
           {children}
