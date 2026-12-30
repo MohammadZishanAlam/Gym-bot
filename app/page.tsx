@@ -508,7 +508,7 @@ export default function Home() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 overflow-hidden relative z-10">
+      <main className="flex-1 overflow-hidden relative">
         {activeTab === "dashboard" && (
           <div className="h-full overflow-y-auto px-4 sm:px-6 pt-5 pb-24 md:pb-8">
             <FitnessDashboard
